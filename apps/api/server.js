@@ -5,6 +5,7 @@ import opportunities from "./routes/opportunities.js";
 import professors from "./routes/professors.js";
 import users from "./routes/users.js";
 import { connectToDatabase } from "./db/connection.js";
+import { createPostgresPool } from "./db/postgres.js";
 import { initAuth } from "./auth.js";
 
 const PORT = process.env.PORT || 5050;
@@ -22,8 +23,11 @@ app.options("/*splat", cors(corsOptions));
 
 async function startServer() {
   try {
-    const db = await connectToDatabase();
-    const auth = initAuth(db);
+    // Auth uses PostgreSQL. The other routes still use MongoDB.
+    const pool = createPostgresPool();
+    pool.on("error", (err) => console.error("PostgreSQL pool error:", err));
+    const auth = initAuth(pool);
+    await connectToDatabase();
 
     // Auth routes MUST be mounted before express.json().
     // Express v5 uses /*splat instead of /* for wildcard routes.
