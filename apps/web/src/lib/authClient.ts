@@ -7,7 +7,8 @@ export const authClient = createAuthClient({
   baseURL: "http://localhost:3000",
   plugins: [
     genericOAuthClient(),
-    // Mirrors user.additionalFields in server/auth.js so session.user is typed with them.
+    // Mirrors the extra fields on session.user from apps/api/auth.js so they are typed:
+    // user.additionalFields, plus isProfessor, which the server adds to each session.
     inferAdditionalFields({
       user: {
         andrewId: { type: "string", required: false },
@@ -15,6 +16,9 @@ export const authClient = createAuthClient({
         firstName: { type: "string", required: false },
         lastName: { type: "string", required: false },
         class: { type: "string", required: false },
+        affiliations: { type: "string[]", required: false },
+        colleges: { type: "string[]", required: false },
+        departments: { type: "string[]", required: false },
       },
     }),
   ],
