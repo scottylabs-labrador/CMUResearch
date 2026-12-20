@@ -1,8 +1,6 @@
 # CMU research scrapers
 
-Imported from [cmu-research-backend](https://github.com/scottylabs-labrador/cmu-research-backend) at commit [`576c126a53b7d90c5f1714b388d192f151d50252`](https://github.com/scottylabs-labrador/cmu-research-backend/tree/576c126a53b7d90c5f1714b388d192f151d50252). This is a source snapshot, not a merged Git history. Original contributor attribution is in [UPSTREAM.md](UPSTREAM.md).
-
-The original `scrapers/` contents are directly inside this app. CSV inputs are retained, file paths are relative to each script, and embedded browser cookies and `.DS_Store` files are excluded. Database names, collections, document formats, and write behavior are preserved.
+Python scrapers that collect research opportunities and professors and upsert them into the PostgreSQL database described in [apps/api/db/README.md](../api/db/README.md). Originally imported from [cmu-research-backend](https://github.com/scottylabs-labrador/cmu-research-backend) (attribution in [UPSTREAM.md](UPSTREAM.md)). The old MongoDB writers were removed; they're in git history.
 
 ## Setup
 
@@ -12,39 +10,63 @@ From the repository root:
 python -m venv apps/scrapers/.venv
 ```
 
-Activate the environment with `apps/scrapers/.venv/Scripts/Activate.ps1` in PowerShell or `source apps/scrapers/.venv/bin/activate` on macOS/Linux, then:
+Activate it (`apps/scrapers/.venv/Scripts/Activate.ps1` in PowerShell, `source apps/scrapers/.venv/bin/activate` elsewhere), then:
 
 ```sh
 python -m pip install -r apps/scrapers/requirements.txt
 python -m unittest discover -s apps/scrapers/tests -v
 ```
 
-Writers require `apps/scrapers/private.json`. Copy `private.example.json` to that name and fill in the separately supplied MongoAccess password. The credential file and virtual environment are ignored by Git. Do not put database passwords into frontend environment variables or commit them.
+Writing needs `DATABASE_URL`. It's read from the environment, or else from `apps/api/config.env`, the same file the API uses. Nothing else to configure.
 
-## Commands and effects
+## Running a scraper
 
-For PostgreSQL writer development, first follow the [shared database setup and migration workflow](../api/db/README.md).
-Schema changes belong in `apps/api/db/migrations/` and are applied with the root npm commands, including changes needed by Python writers.
-PostgreSQL driver integration and writer conversions will be separate changes; the commands below still target MongoDB.
+Every run is a **dry run unless you pass `--write`**: it scrapes, checks the rows and prints a summary, without connecting to the database.
 
-Run from the repository root (absolute script paths also work from another directory):
+```sh
+python apps/scrapers/run.py hcii                    # dry run: summary and first row
+python apps/scrapers/run.py hcii --json hcii.json   # dry run, saving every row
+python apps/scrapers/run.py scholars --limit 5      # try a source on a few rows
+python apps/scrapers/run.py hcii --write            # upsert into PostgreSQL
+```
 
-| Command | Effect |
+| Source | Reads | Writes |
+| --- | --- | --- |
+| `scholars` | CMU Scholars API, live | `professors`, `professor_departments`, `professor_colleges` |
+| `hcii` | HCII Google Form response sheet, live (CSV export) | `research_opportunities` and its links |
+| `scs` | `sources/data/scs_undergrad_opportunities.csv`, a manual export (the SCS page needs a CMU login); `--input` takes a newer one | `research_opportunities` and its links |
+
+Run `scholars` before the listing sources. Contacts are linked as owners only to professors that already exist.
+
+## How writes work
+
+- Each run is one transaction: it all lands or none of it does.
+- Rows are upserted on `(source, source_key)`. `source` is the site or sheet a row came from; `source_key` identifies the row within it. Rerunning updates rows instead of duplicating them. IDs are derived from `source` and `source_key`, so a row keeps its ID across reruns and database rebuilds.
+- `created_at` comes from the source's own date (the form timestamp, the sheet's Date Added) when there is one.
+- Departments and colleges are matched by name to the catalog tables. Missing names are listed in the output, not created. The catalog will be filled by a migration.
+- Contacts are linked to a professor with the same email or the same Andrew ID at a cmu.edu address. Unmatched contacts are counted in the output and not stored.
+- Links are only added. Nothing is deleted.
+
+Writers never create or alter tables. Schema changes go in `apps/api/db/migrations/`.
+
+## Layout
+
+| Path | What it is |
 | --- | --- |
-| `python apps/scrapers/cmu_hcii/HCII.py` | Converts adjacent `data.csv` into `cleaned_project.csv`; no database access |
-| `python apps/scrapers/cmu_hcii/hciUpload.py` | Inserts cleaned HCII rows into `CMUResearchDatabase.ResearchProjects` |
-| `python apps/scrapers/cmu_robotics/mango_upload.py` | Scrapes Robotics and inserts projects into `ResearchProjects` |
-| `python apps/scrapers/cmu_scholar/mango_upload.py` | Scrapes CMU Scholars and inserts into `Professors` |
-| `python apps/scrapers/research_opportunities/SCS.py` | Inserts the adjacent opportunity CSV into `ResearchProjects` |
-| `python apps/scrapers/mango_upload.py` | Legacy example: inserts a `Mackey` document into `Users` |
-| `python apps/scrapers/delete_script.py` | Deletes **all documents** in `ResearchOpportunities` |
+| `run.py` | The command above |
+| `core/models.py` | `Opportunity`, `Professor` and `ScrapeResult`, the rows a scraper returns |
+| `core/db.py` | Validation, IDs and the PostgreSQL upserts |
+| `core/config.py` | Finds `DATABASE_URL` |
+| `core/normalize.py`, `core/http.py` | Shared text helpers and an HTTP session with timeouts |
+| `sources/*.py` | One module per source, each with `scrape()`; registered in `sources/__init__.py` |
+| `tests/` | Offline tests; `tests/fixtures/` holds small sample inputs |
+| `examples/*.py.txt` | Unfinished upstream drafts (BME scraper, template), kept as text; not runnable |
 
-Writers execute immediately when run (and some when imported), with no dry-run flag. Repeated inserts may create duplicates. They retain the original Atlas destination and credentials format. Only run a writer when you intend its stated database operation. Tests substitute all credentials, network calls, and database clients; they do not access production.
+## Adding a source
 
-## Known incomplete code
+1. Add `sources/<name>.py` with `scrape(session=None, input_path=None)` that returns a `ScrapeResult`. Keep parsing in functions that take text or JSON, so tests can feed them fixtures.
+2. Pick a `source` (the site or sheet URL) and a `source_key` that stays the same when the source reorders its rows.
+3. Register it in `sources/__init__.py` and add tests in `tests/test_sources.py`.
+4. Check it with a dry run before anyone runs `--write`.
 
-- `examples/cmu_bme_scrapper.py.txt` is the unfinished upstream BME scraper, including its incomplete function declaration.
-- `examples/scraperTemplate.py.txt` is the original ResearchStarter draft with non-Python comments.
-- `research_opportunities/ECE.py` is the upstream empty placeholder.
-
-The two drafts are preserved as text and are not runnable Python. Other pre-existing scraper parsing behavior and limitations are unchanged. There are no automated scraper schedules in this repository.
+There are no scheduled runs; scrapers are run by hand.

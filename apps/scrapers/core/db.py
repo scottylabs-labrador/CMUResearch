@@ -1,0 +1,228 @@
+"""Write a ScrapeResult to PostgreSQL in one transaction.
+
+- Rows are upserted on UNIQUE (source, source_key): a rerun updates the row it wrote
+  last time instead of adding a duplicate.
+- Departments and colleges are looked up by name in the catalog tables, which a
+  migration fills. Names with no catalog row are reported, not created.
+- Contacts are linked as opportunity owners only when a professor with that email
+  (or the same Andrew ID at a cmu.edu address) already exists. Others are reported.
+- Links are only added, never removed.
+
+Writers never create or alter tables; schema changes go in apps/api/db/migrations/.
+"""
+import uuid
+from collections import Counter
+from dataclasses import dataclass, field
+
+# Fixed namespace so the same (table, source, source_key) always gives the same id.
+ID_NAMESPACE = uuid.UUID("6f1c2a52-4d0e-4f7b-9a43-3c1d8e2b7a90")
+
+
+def make_id(table, source, source_key):
+    return str(uuid.uuid5(ID_NAMESPACE, f"{table}\x1f{source}\x1f{source_key}"))
+
+
+def validate(result):
+    """Problems that would make a write wrong. An empty list means it is safe to write."""
+    problems = []
+    for kind, rows, title_attr in (
+        ("opportunity", result.opportunities, "project_title"),
+        ("professor", result.professors, "name"),
+    ):
+        keys = Counter((r.source, r.source_key) for r in rows)
+        for (source, key), count in keys.items():
+            if count > 1:
+                problems.append(f"{count} {kind} rows share source_key {key!r} from {source}")
+        for r in rows:
+            if not r.source or not r.source_key:
+                problems.append(f"{kind} {getattr(r, title_attr)!r} has no source or source_key")
+            if not getattr(r, title_attr):
+                problems.append(f"{kind} with source_key {r.source_key!r} has no {title_attr}")
+    for o in result.opportunities:
+        if o.pay_type not in ("paid", "unpaid", "credit", "unknown"):
+            problems.append(f"opportunity {o.source_key!r} has pay_type {o.pay_type!r}")
+    return problems
+
+
+@dataclass
+class WriteReport:
+    inserted: Counter = field(default_factory=Counter)
+    updated: Counter = field(default_factory=Counter)
+    links: Counter = field(default_factory=Counter)
+    unknown_departments: set = field(default_factory=set)
+    unknown_colleges: set = field(default_factory=set)
+    unmatched_contacts: set = field(default_factory=set)
+
+
+def connect(url):
+    import psycopg  # imported here so dry runs and tests never need a database
+    return psycopg.connect(url, autocommit=True)
+
+
+def write(conn, result):
+    problems = validate(result)
+    if problems:
+        raise ValueError("Refusing to write:\n" + "\n".join(problems))
+    report = WriteReport()
+    with conn.transaction():
+        with conn.cursor() as cur:
+            writer = _Writer(cur, report)
+            for professor in result.professors:
+                writer.professor(professor)
+            for opportunity in result.opportunities:
+                writer.opportunity(opportunity)
+    return report
+
+
+OPPORTUNITY_SQL = """
+INSERT INTO research_opportunities (
+  id, project_title, description, desired_skill_level, pay_type, position,
+  prereqs, relevant_links, source, source_key, source_url, time_commitment,
+  anticipated_end_date, keywords, created_at
+) VALUES (
+  %(id)s, %(project_title)s, %(description)s, %(desired_skill_level)s, %(pay_type)s, %(position)s,
+  %(prereqs)s::text[], %(relevant_links)s::text[], %(source)s, %(source_key)s, %(source_url)s,
+  %(time_commitment)s, %(anticipated_end_date)s, %(keywords)s::text[],
+  COALESCE(%(created_at)s::timestamptz, now())
+)
+ON CONFLICT (source, source_key) DO UPDATE SET
+  project_title        = EXCLUDED.project_title,
+  description          = EXCLUDED.description,
+  desired_skill_level  = EXCLUDED.desired_skill_level,
+  pay_type             = EXCLUDED.pay_type,
+  position             = EXCLUDED.position,
+  prereqs              = EXCLUDED.prereqs,
+  relevant_links       = EXCLUDED.relevant_links,
+  source_url           = EXCLUDED.source_url,
+  time_commitment      = EXCLUDED.time_commitment,
+  anticipated_end_date = EXCLUDED.anticipated_end_date,
+  keywords             = EXCLUDED.keywords,
+  created_at           = COALESCE(%(created_at)s::timestamptz, research_opportunities.created_at),
+  updated_at           = now()
+RETURNING id, (xmax = 0) AS inserted
+"""
+
+PROFESSOR_SQL = """
+INSERT INTO professors (id, name, email, bio, media, positions, tags, source, source_key)
+VALUES (%(id)s, %(name)s, %(email)s, %(bio)s, %(media)s::text[], %(positions)s, %(tags)s::text[],
+        %(source)s, %(source_key)s)
+ON CONFLICT (source, source_key) DO UPDATE SET
+  name       = EXCLUDED.name,
+  email      = EXCLUDED.email,
+  bio        = EXCLUDED.bio,
+  media      = EXCLUDED.media,
+  positions  = EXCLUDED.positions,
+  tags       = EXCLUDED.tags,
+  updated_at = now()
+RETURNING id, (xmax = 0) AS inserted
+"""
+
+
+class _Writer:
+    def __init__(self, cur, report):
+        self.cur = cur
+        self.report = report
+        self._catalog = {}
+        self._professor_by_email = {}
+
+    def _lookup(self, table, name):
+        key = (table, name.strip().lower())
+        if key not in self._catalog:
+            self.cur.execute(
+                f"SELECT id FROM {table} WHERE lower(btrim(name)) = %s", (key[1],)
+            )
+            row = self.cur.fetchone()
+            self._catalog[key] = row[0] if row else None
+        return self._catalog[key]
+
+    def _link_catalog(self, link_table, owner_column, owner_id, table, names, unknown):
+        target_column = "department_id" if table == "departments" else "college_id"
+        for name in names:
+            target_id = self._lookup(table, name)
+            if target_id is None:
+                unknown.add(name)
+                continue
+            self.cur.execute(
+                f"INSERT INTO {link_table} ({owner_column}, {target_column}) VALUES (%s, %s) "
+                "ON CONFLICT DO NOTHING",
+                (owner_id, target_id),
+            )
+            self.report.links[link_table] += 1
+
+    def _upsert(self, sql, params, kind):
+        self.cur.execute(sql, params)
+        row_id, inserted = self.cur.fetchone()
+        (self.report.inserted if inserted else self.report.updated)[kind] += 1
+        return row_id
+
+    def professor(self, p):
+        from psycopg.types.json import Jsonb
+        row_id = self._upsert(PROFESSOR_SQL, {
+            "id": make_id("professors", p.source, p.source_key),
+            "name": p.name,
+            "email": p.email,
+            "bio": Jsonb(p.bio or {}),
+            "media": list(p.media),
+            "positions": Jsonb(list(p.positions)),
+            "tags": list(p.tags),
+            "source": p.source,
+            "source_key": p.source_key,
+        }, "professors")
+        if p.email:
+            self._professor_by_email[p.email.lower()] = row_id
+        self._link_catalog("professor_departments", "professor_id", row_id,
+                           "departments", p.departments, self.report.unknown_departments)
+        self._link_catalog("professor_colleges", "professor_id", row_id,
+                           "colleges", p.colleges, self.report.unknown_colleges)
+
+    def _find_professor(self, email):
+        email = email.lower()
+        if email in self._professor_by_email:
+            return self._professor_by_email[email]
+        self.cur.execute("SELECT id FROM professors WHERE lower(email) = %s LIMIT 1", (email,))
+        row = self.cur.fetchone()
+        if row is None and email.endswith("cmu.edu"):
+            # Same Andrew ID at another CMU address (andrew.cmu.edu, cs.cmu.edu, ...)
+            self.cur.execute(
+                "SELECT id FROM professors WHERE lower(split_part(email, '@', 1)) = %s "
+                "AND lower(email) LIKE %s LIMIT 2",
+                (email.split("@", 1)[0], "%cmu.edu"),
+            )
+            rows = self.cur.fetchall()
+            row = rows[0] if len(rows) == 1 else None
+        self._professor_by_email[email] = row[0] if row else None
+        return self._professor_by_email[email]
+
+    def opportunity(self, o):
+        row_id = self._upsert(OPPORTUNITY_SQL, {
+            "id": make_id("research_opportunities", o.source, o.source_key),
+            "project_title": o.project_title,
+            "description": o.description or "",
+            "desired_skill_level": o.desired_skill_level,
+            "pay_type": o.pay_type,
+            "position": o.position,
+            "prereqs": list(o.prereqs),
+            "relevant_links": list(o.relevant_links),
+            "source": o.source,
+            "source_key": o.source_key,
+            "source_url": o.source_url,
+            "time_commitment": o.time_commitment,
+            "anticipated_end_date": o.anticipated_end_date,
+            "keywords": list(o.keywords),
+            "created_at": o.created_at,
+        }, "research_opportunities")
+        self._link_catalog("opportunity_departments", "opportunity_id", row_id,
+                           "departments", o.departments, self.report.unknown_departments)
+        self._link_catalog("opportunity_colleges", "opportunity_id", row_id,
+                           "colleges", o.colleges, self.report.unknown_colleges)
+        for contact in o.contacts:
+            professor_id = self._find_professor(contact.email) if contact.email else None
+            if professor_id is None:
+                self.report.unmatched_contacts.add(contact.email or contact.name)
+                continue
+            self.cur.execute(
+                "INSERT INTO opportunity_owners (opportunity_id, professor_id) VALUES (%s, %s) "
+                "ON CONFLICT DO NOTHING",
+                (row_id, professor_id),
+            )
+            self.report.links["opportunity_owners"] += 1
