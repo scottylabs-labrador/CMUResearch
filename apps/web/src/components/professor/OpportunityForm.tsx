@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useId } from "react";
 import CloseOutlinedIcon from "@mui/icons-material/CloseOutlined";
 import { ResearchOpportunity } from "../../types/ResearchOpportunity";
-import { collegeOptions, departmentOptions } from "../../FilterData";
+import { useCatalog } from "../../lib/catalog";
 import Tag from "../Tag";
 import Button from "../ui/Button";
 import IconButton from "../ui/IconButton";
@@ -9,7 +9,7 @@ import { fieldClass } from "../ui/Input";
 import { cx } from "../ui/cx";
 import { AddIcon } from "../ui/icons";
 
-type FormData = Omit<ResearchOpportunity, "source" | "timeAdded" | "enableApply">;
+type FormData = ResearchOpportunity;
 
 interface OpportunityFormProps {
   initialData: FormData;
@@ -81,6 +81,11 @@ const OpportunityForm: React.FC<OpportunityFormProps> = ({ initialData, onChange
   const [contactKey, setContactKey] = useState("");
   const [contactValue, setContactValue] = useState("");
   const [contactEmailError, setContactEmailError] = useState("");
+  const { catalog, error: catalogError } = useCatalog();
+  const collegeNames = catalog?.colleges.map((c) => c.name) ?? [];
+  const departmentNames = catalog?.departments.map((d) => d.name) ?? [];
+  const catalogPlaceholder = (label: string) =>
+    catalogError ? "Couldn’t load the list. Reload to try again." : catalog ? label : "Loading…";
 
   const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -232,12 +237,12 @@ const OpportunityForm: React.FC<OpportunityFormProps> = ({ initialData, onChange
               if (e.target.value) toggleArrayField("colleges", e.target.value);
             }}
           >
-            <option value="">Select a college</option>
-            {collegeOptions
-              .filter((opt) => !formData.colleges.includes(opt.value))
-              .map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
+            <option value="">{catalogPlaceholder("Select a college")}</option>
+            {collegeNames
+              .filter((name) => !formData.colleges.includes(name))
+              .map((name) => (
+                <option key={name} value={name}>
+                  {name}
                 </option>
               ))}
           </select>
@@ -265,12 +270,12 @@ const OpportunityForm: React.FC<OpportunityFormProps> = ({ initialData, onChange
               if (e.target.value) toggleArrayField("department", e.target.value);
             }}
           >
-            <option value="">Select a department</option>
-            {departmentOptions
-              .filter((opt) => !formData.department.includes(opt.value))
-              .map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
+            <option value="">{catalogPlaceholder("Select a department")}</option>
+            {departmentNames
+              .filter((name) => !formData.department.includes(name))
+              .map((name) => (
+                <option key={name} value={name}>
+                  {name}
                 </option>
               ))}
           </select>

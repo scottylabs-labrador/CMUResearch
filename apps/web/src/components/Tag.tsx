@@ -10,7 +10,7 @@ interface TagProps {
 const collegeAbr: Record<string, string> = {
   "College of Engineering": "Engineering",
   "College of Fine Arts": "CFA",
-  "Dietrich College of Humanities & Social Sciences": "Dietrich",
+  "Dietrich College of Humanities and Social Sciences": "Dietrich",
   "Heinz College of Information Systems and Public Policy": "Heinz",
   "Mellon College of Science": "MCS",
   "School of Computer Science": "SCS",

@@ -14,7 +14,8 @@ export interface ResearchType {
   projectTitle: string;
   relevantLinks?: string[];
   source?: string;
-  timeAdded?: string;
+  timeAdded?: string; // display date, e.g. "4/18/26"
+  createdAt?: string; // ISO timestamp, for sorting
   timeCommitment?: string;
   anticipatedEndDate?: string;
   college?: string[];
@@ -30,7 +31,6 @@ export interface ProfessorType {
   department: string[];
   college: string[];
   email: string;
-  phoneNumber?: string;
   bio?: Record<string, string>;
   media?: string[];
   positions?: { institution: string; position: string; startDate: string }[];

@@ -1,13 +1,27 @@
 # PostgreSQL development
 
-This directory owns PostgreSQL connection tooling and the shared SQL migration
-history for the API and scrapers. The current API, Better Auth configuration,
-and Python writers still use MongoDB. Application tables and writer changes
-belong in follow-up PRs; there is no initial application schema yet.
+This directory owns the PostgreSQL connection (`postgres.js`) and the shared
+SQL migration history for the API and scrapers. The API and Better Auth store
+everything in PostgreSQL. The team develops against the shared Railway
+database: `DATABASE_URL` in `apps/api/config.env` holds its public URL, ending
+in `?sslmode=no-verify` (Railway's proxy uses a self-signed certificate, so
+`sslmode=require` fails). Anything you run writes to that shared data.
 
-## One-time local setup
+Applied migrations:
 
-Use Node.js 22.12 or newer and install PostgreSQL directly on your computer (no
+- `001_schema.sql`: Better Auth's tables (`user`, `session`, `account`,
+  `verification`) and the app's: `colleges`, `departments`, `professors`,
+  `research_opportunities`, and their junction tables. It keeps its own
+  `BEGIN`/`COMMIT` because it was applied before migration markers were added;
+  new migrations leave them out, since the runner wraps each one in a
+  transaction.
+- `002_seed_colleges_departments.sql`: the college and department catalog that
+  listings and professors are tagged with.
+
+## Optional: a local database
+
+The steps below set up a private PostgreSQL on your computer, for trying
+migrations without touching shared data. Use Node.js 22.12 or newer and install PostgreSQL directly on your computer (no
 Docker required). Use the same PostgreSQL major version as Railway when the
 production PostgreSQL service is provisioned. PostgreSQL 18 is suitable for
 starting locally. Include the PostgreSQL command-line tools in your PATH, or
@@ -27,7 +41,7 @@ setup, not migrations, and must not be run against production.
 
 From the repository root, run `npm ci`. Copy `apps/api/config.env.example` to
 `apps/api/config.env` if it does not exist. If it already exists, add only the
-`DATABASE_URL` entry; preserve your existing authentication/MongoDB settings.
+`DATABASE_URL` entry; preserve your existing authentication settings.
 Replace `CHANGE_ME` with your local password, URL-encoding special characters.
 The file is ignored by Git. Database-only commands do not need OAuth settings.
 
@@ -37,8 +51,8 @@ npm run db:migrate -- up
 ```
 
 The first command runs `SELECT 1` without changing data. The second applies
-pending migrations and creates the runner's `pgmigrations` tracking table;
-initially there are no application migrations. A second `up` has nothing to do.
+pending migrations and creates the runner's `pgmigrations` tracking table.
+A second `up` has nothing to do.
 Both commands accept an externally set `DATABASE_URL` in preference to the
 local file. Never put this secret in a frontend `VITE_*` variable.
 
@@ -91,33 +105,34 @@ reset command in this bootstrap.
 
 ## API and scraper conventions
 
-- API code can import `createPostgresPool` from `db/postgres.js`. Create one pool
-  per process, reuse it, handle pool errors, and close it on shutdown. Use
-  parameterized queries (`$1`, `$2`, etc.). A transaction must use one checked-out
-  client, released in a `finally` block.
+- `server.js` creates the API's one pool with `initPool()` at startup; routes and
+  middleware get it with `getPool()` from `db/postgres.js`. Scripts that run on
+  their own (such as `scripts/check-postgres.js`) use `createPostgresPool()`.
+  Use parameterized queries (`$1`, `$2`, etc.). A transaction must use one
+  checked-out client, released in a `finally` block.
 - Keep the PostgreSQL schema history here even when a Python scraper needs a
   new table. Run migrations with the Node tooling before running that writer;
   writers should not create or alter tables themselves.
 - Future Python writers should use a PostgreSQL driver and the same
   `DATABASE_URL` convention. They must explicitly load their environment;
   Python does not automatically read the API's `config.env`. Add the driver and
-  environment handling with the writer implementation. Existing MongoDB
-  `private.json` credentials are not PostgreSQL connection settings.
-- Generate Better Auth's required PostgreSQL schema with tooling compatible
-  with the installed Better Auth version, then review and incorporate it into
-  this migration history. Avoid a second independent schema migration process.
+  environment handling with the writer implementation.
+- Better Auth's tables are part of `001_schema.sql`. When upgrading Better Auth,
+  compare its schema tooling's output with these tables and add a migration for
+  any difference, rather than letting it migrate the database itself. Its
+  `"user"` table is quoted and has camelCase columns.
 
-## Railway (when the PostgreSQL application is ready)
+## Deploying on Railway
 
-Provision PostgreSQL in the backend's Railway project/environment and set the
-backend's `DATABASE_URL` to its private connection URL. With the repository root
+The PostgreSQL service exists in Railway. Set the deployed backend's
+`DATABASE_URL` to its private connection URL, which only works inside the
+Railway project. With the repository root
 as the service root, the pre-deploy command will be `npm run db:migrate -- up`;
 with `apps/api` as the working directory, the same command uses the workspace's
 script directly. Both `pg` and `node-pg-migrate` are runtime dependencies so the
 command remains available when development dependencies are omitted.
 
-Do not enable this deployment step until the PostgreSQL service and schema are
-ready. Use compatible additive migrations while old API instances are running.
+Use compatible additive migrations while old API instances are running.
 Production fixes should normally be new forward migrations rather than `down`.
 
 References: [node-postgres queries](https://node-postgres.com/features/queries),

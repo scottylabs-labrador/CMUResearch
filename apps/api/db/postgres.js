@@ -19,3 +19,23 @@ export function createPostgresPool() {
     idleTimeoutMillis: 30000,
   });
 }
+
+/** @type {import("pg").Pool | null} */
+let pool = null;
+
+/**
+ * Create the server's one shared pool. Call once at startup, before any route runs.
+ * Scripts that only need a short-lived connection use createPostgresPool() instead.
+ */
+export function initPool() {
+  if (pool) throw new Error("PostgreSQL pool already initialized.");
+  pool = createPostgresPool();
+  pool.on("error", (err) => console.error("PostgreSQL pool error:", err));
+  return pool;
+}
+
+/** The shared pool created by initPool(). */
+export function getPool() {
+  if (!pool) throw new Error("PostgreSQL pool not initialized. Call initPool() first.");
+  return pool;
+}

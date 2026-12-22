@@ -1,10 +1,11 @@
 import { createAuthClient } from "better-auth/react";
 import { genericOAuthClient, inferAdditionalFields } from "better-auth/client/plugins";
 
-// baseURL points to the Vite dev server; the /api/auth proxy rule forwards
-// requests to the backend without stripping the prefix.
+// Auth requests go to the page's own origin. Under `npm run dev` the Vite
+// /api/auth proxy rule forwards them to the API without stripping the prefix;
+// in production the same path must be routed to the API.
 export const authClient = createAuthClient({
-  baseURL: "http://localhost:3000",
+  baseURL: window.location.origin,
   plugins: [
     genericOAuthClient(),
     // Mirrors the extra fields on session.user from apps/api/auth.js so they are typed:

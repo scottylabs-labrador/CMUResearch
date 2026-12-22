@@ -1,30 +1,38 @@
 import { ResearchType } from "../DataTypes";
 import { ResearchOpportunity } from "../types/ResearchOpportunity";
-import { parseContact, toArray } from "../utils";
 import DEV_MOCK_RESEARCHES from "../data/devMockResearches";
 import { isDevBypass } from "./devBypass";
 
-export const OPPORTUNITIES_URL = "http://localhost:5050/opportunities";
+export const OPPORTUNITIES_URL = "/api/opportunities";
 
-/** A ResearchProjects document in the shape the UI renders. */
+const PAY_LABELS: Record<string, string> = { paid: "Paid", unpaid: "Unpaid", credit: "Credit" };
+
+/** A date as M/D/YY, e.g. 4/18/26. */
+const shortDate = (iso: string) => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime()) ? "" : `${date.getMonth() + 1}/${date.getDate()}/${String(date.getFullYear()).slice(-2)}`;
+};
+
+/** A listing from GET /opportunities in the shape the UI renders. */
 export const toResearch = (item: any): ResearchType => ({
-  _id: item._id,
-  projectTitle: item["Project Title"],
-  contact: parseContact(item.Contact),
-  department: toArray(item.Department),
-  description: item.Description,
-  desiredSkillLevel: item["Desired Skill Level"],
-  paidUnpaid: item["Paid/Unpaid"],
-  position: item.Position,
-  prereqs: toArray(item.Prereqs),
-  relevantLinks: toArray(item["Relevant Links"]),
-  source: item.Source,
-  timeAdded: item["Time Added"],
-  timeCommitment: item["Time Commitment"],
-  anticipatedEndDate: item["Anticipated End Date"],
-  keywords: toArray(item.Keywords),
-  // Listings posted from the app are saved under "Colleges", the documented schema; older ones use "College".
-  college: toArray(item.College ?? item.Colleges),
+  _id: item.id,
+  projectTitle: item.project_title ?? "",
+  // Owners, as name → email. An owner without an email is shown by name only.
+  contact: Object.fromEntries(((item.contacts ?? []) as { name: string; email: string | null }[]).map((c) => [c.name, c.email ?? ""])),
+  department: item.departments ?? [],
+  description: item.description ?? "",
+  desiredSkillLevel: item.desired_skill_level ?? undefined,
+  paidUnpaid: PAY_LABELS[item.pay_type],
+  position: item.position ?? undefined,
+  prereqs: item.prereqs ?? [],
+  relevantLinks: item.relevant_links ?? [],
+  source: item.source ?? undefined,
+  timeAdded: item.created_at ? shortDate(item.created_at) : undefined,
+  createdAt: item.created_at ?? undefined,
+  timeCommitment: item.time_commitment ?? undefined,
+  anticipatedEndDate: item.anticipated_end_date ?? undefined,
+  keywords: item.keywords ?? [],
+  college: item.colleges ?? [],
 });
 
 /** Contacts map a name to an Andrew ID, or to a full email for listings posted from the app. */
@@ -41,17 +49,14 @@ export async function fetchOpportunities(): Promise<ResearchType[]> {
     const res = await fetch(`${OPPORTUNITIES_URL}/`);
     if (!res.ok) throw new Error(res.statusText);
     const data: any[] = await res.json();
-    return data.filter((item) => item["Project Title"]).map(toResearch);
+    return data.map(toResearch);
   } catch (err) {
     if (isDevBypass) return DEV_MOCK_RESEARCHES;
     throw err;
   }
 }
 
-/**
- * A professor's listings. The backend's /opportunities/professor/:andrewId matches contact keys,
- * but contacts are keyed by name, so this filters the full list by contact value instead.
- */
+/** A professor's listings: those with a contact whose email has this Andrew ID before the @. */
 export const listingsBy = (opportunities: ResearchType[], andrewId: string) =>
   opportunities.filter((research) => isListedBy(research, andrewId));
 
@@ -69,12 +74,29 @@ export function relatedTo(research: ResearchType, opportunities: ResearchType[],
     .map(({ other }) => other);
 }
 
+/** The form's values in the shape POST /opportunities takes. */
+const toRequestBody = (o: ResearchOpportunity) => ({
+  project_title: o.projectTitle,
+  description: o.description,
+  desired_skill_level: o.desiredSkillLevel,
+  pay_type: o.paidUnpaid ? o.paidUnpaid.toLowerCase() : "unknown",
+  position: o.position,
+  prereqs: o.prereqs,
+  relevant_links: o.relevantLinks,
+  time_commitment: o.timeCommitment,
+  anticipated_end_date: o.anticipatedEndDate,
+  keywords: o.keywords,
+  colleges: o.colleges,
+  departments: o.department,
+  contacts: Object.entries(o.contact).map(([name, email]) => ({ name, email })),
+});
+
 export async function createOpportunity(opportunity: ResearchOpportunity): Promise<void> {
   const res = await fetch(OPPORTUNITIES_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     credentials: "include",
-    body: JSON.stringify(opportunity),
+    body: JSON.stringify(toRequestBody(opportunity)),
   });
   if (!res.ok) throw new Error(await res.text());
 }

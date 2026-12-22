@@ -2,18 +2,14 @@ import { useEffect, useState } from "react";
 import ProfileHeader from "../components/profile/ProfileHeader";
 import ProfilePageShell from "../components/profile/ProfilePageShell";
 import ProfileDetails from "../components/profile/ProfileDetails";
-import BioBlurbSection from "../components/profile/BioBlurbSection";
-import InterestsSkillsSection from "../components/profile/InterestsSkillsSection";
-import ExperienceList from "../components/profile/ExperienceList";
 import AboutSection from "../components/profile/AboutSection";
 import Alert from "../components/ui/Alert";
 import { useSession } from "../lib/authClient";
 import { isDevBypass } from "../lib/devBypass";
-import { Experience } from "../types/Experience";
 import { toArray } from "../utils";
 import DEV_MOCK_PROFILE, { StudentProfile } from "../data/devMockProfile";
 
-type EditableFields = Partial<Pick<StudentProfile, "bio" | "major" | "interests" | "experiences">>;
+type EditableFields = Partial<Pick<StudentProfile, "major">>;
 
 const emptyProfile: StudentProfile = {
   name: "",
@@ -22,23 +18,7 @@ const emptyProfile: StudentProfile = {
   class: "",
   colleges: [],
   departments: [],
-  bio: "",
-  interests: [],
-  experiences: [],
 };
-
-const normalizeExperiences = (raw: unknown): Experience[] =>
-  (Array.isArray(raw) ? raw : []).map((exp: any, i: number) => ({
-    id: exp.id ?? `experience-${i}`,
-    title: exp.title ?? "",
-    professorOrCompany: exp.professorOrCompany ?? "",
-    topic: exp.topic ?? "",
-    date: exp.date ?? "",
-    endDate: exp.endDate ?? "",
-    level: exp.level ?? "",
-    associatedTags: Array.isArray(exp.associatedTags) ? exp.associatedTags : [],
-    description: exp.description ?? "",
-  }));
 
 const ProfilePage = () => {
   const { data: session, isPending } = useSession();
@@ -77,9 +57,6 @@ const ProfilePage = () => {
           major: data.major ?? "",
           colleges: toArray(data.colleges),
           departments: toArray(data.departments),
-          bio: data.bio ?? "",
-          interests: Array.isArray(data.interests) ? data.interests : [],
-          experiences: normalizeExperiences(data.experiences),
         }));
       } catch (err) {
         console.error("Error fetching profile", err);
@@ -104,23 +81,13 @@ const ProfilePage = () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updates),
       });
-      // The server answers 200 with a null body when no user document matched.
-      const saved = res.ok ? await res.json() : null;
-      if (!saved) throw new Error(res.ok ? "No matching user" : res.statusText);
+      if (!res.ok) throw new Error(res.statusText);
     } catch (err) {
       console.error("Error saving profile", err);
       setProfile((prev) => ({ ...prev, ...previous }));
       setSaveFailed(true);
     }
   };
-
-  // Only fields that are actually saved count; photo uploads are preview-only.
-  const steps = [
-    Boolean(profile.major),
-    Boolean(profile.bio),
-    profile.interests.length > 0,
-    profile.experiences.length > 0,
-  ];
 
   return (
     <ProfilePageShell breadcrumbCurrent="About you">
@@ -130,8 +97,6 @@ const ProfilePage = () => {
         major={profile.major}
         class={profile.class}
         email={profile.email}
-        completedSteps={steps.filter(Boolean).length}
-        totalSteps={steps.length}
       />
 
       {saveFailed || loadFailed ? (
@@ -151,16 +116,6 @@ const ProfilePage = () => {
           onMajorChange={(major) => saveProfile({ major })}
         />
       </AboutSection>
-
-      <BioBlurbSection initialBio={profile.bio} onSave={(bio) => saveProfile({ bio })} />
-
-      <InterestsSkillsSection
-        items={profile.interests}
-        onAddItem={(item) => saveProfile({ interests: [...profile.interests, item] })}
-        onRemoveItem={(item) => saveProfile({ interests: profile.interests.filter((i) => i !== item) })}
-      />
-
-      <ExperienceList experiences={profile.experiences} onChange={(experiences) => saveProfile({ experiences })} />
     </ProfilePageShell>
   );
 };

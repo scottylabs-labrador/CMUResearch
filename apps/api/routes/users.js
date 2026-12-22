@@ -1,7 +1,6 @@
 import express from "express";
-import { getDb } from "../db/connection.js";
+import { getPool } from "../db/postgres.js";
 import { requireAuth } from "../middleware/requireAuth.js";
-import { ObjectId } from "mongodb";
 
 const router = express.Router();
 
@@ -9,70 +8,68 @@ const router = express.Router();
 router.use(requireAuth);
 
 /**
- * Casts a string id to the type MongoDB's driver expects for _id queries.
- * better-auth stores the andrewID as a plain string _id, not an ObjectId.
+ * Lets a request through only when :id is the signed-in user's own id.
+ * Better Auth user ids are text, so they are compared as strings.
+ * @type {import("express").RequestHandler}
+ */
+const requireSelf = (req, res, next) => {
+  const session = /** @type {any} */ (req).session;
+  if (session.user.id !== req.params.id) {
+    return res.status(403).json({ error: "Forbidden" });
+  }
+  next();
+};
+
+/** Longest major a user can save. */
+const MAX_MAJOR_LENGTH = 200;
+
+/**
+ * A user's profile, with `saved` as the ids of the listings they bookmarked
+ * (oldest first). Resolves null when there is no such user.
+ * The CMU directory fields (andrewId, names, class, affiliations, colleges,
+ * departments) come from Keycloak on each sign-in and are read-only here.
  * @param {string} id
  */
-const strId = (id) => /** @type {import("mongodb").Filter<import("mongodb").Document>} */ (/** @type {unknown} */ ({ _id: id }));
+async function fetchProfile(id) {
+  const { rows } = await getPool().query(
+    `SELECT u.id, u.name, u.email, u.image,
+            u."andrewId", u."firstName", u."lastName", u."class", u.major,
+            u.affiliations, u.colleges, u.departments,
+            COALESCE(
+              (SELECT json_agg(s.opportunity_id ORDER BY s.saved_at)
+                 FROM public.saved_opportunities s
+                WHERE s.user_id = u.id),
+              '[]'::json
+            ) AS saved
+       FROM public."user" u
+      WHERE u.id = $1`,
+    [id]
+  );
+  return rows[0] ?? null;
+}
 
-// ---------------------------------------------------------------------------
-// GET /users/recommended
-// Must be defined BEFORE GET /:id so "recommended" is not treated as an id.
-// Returns opportunities matching the user's departments/interests.
-// Falls back to the 10 most recently added opportunities if no matches.
-// ---------------------------------------------------------------------------
-router.get("/recommended", async (req, res) => {
-  const session = /** @type {any} */ (req).session;
-  try {
-    const db = getDb();
-
-    const user = await db.collection("user").findOne(strId(session.user.id));
-    const userDepts     = /** @type {string[]} */ (user?.departments ?? []);
-    const userInterests = /** @type {string[]} */ (user?.interests   ?? []);
-    const matchTerms    = [...new Set([...userDepts, ...userInterests])];
-
-    /** @type {any[]} */
-    let results = [];
-
-    if (matchTerms.length > 0) {
-      results = await db.collection("ResearchOpportunities").find({
-        $or: [
-          { department: { $elemMatch: { $in: matchTerms } } },
-          { keywords:   { $elemMatch: { $in: matchTerms } } },
-        ],
-      }).limit(20).toArray();
-    }
-
-    // No personalised matches — fall back to most recently added.
-    if (results.length === 0) {
-      results = await db.collection("ResearchOpportunities")
-        .find({})
-        .sort({ timeAdded: -1 })
-        .limit(10)
-        .toArray();
-    }
-
-    res.json(results);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Error fetching recommendations" });
-  }
-});
+/**
+ * The ids of the listings a user saved, oldest first.
+ * @param {string} userId
+ * @returns {Promise<string[]>}
+ */
+async function fetchSaved(userId) {
+  const { rows } = await getPool().query(
+    `SELECT opportunity_id FROM public.saved_opportunities
+      WHERE user_id = $1
+      ORDER BY saved_at`,
+    [userId]
+  );
+  return rows.map((row) => row.opportunity_id);
+}
 
 // ---------------------------------------------------------------------------
 // GET /users/:id
 // Returns the full profile for a user. Users may only fetch their own profile.
 // ---------------------------------------------------------------------------
-router.get("/:id", async (req, res) => {
-  // const session = /** @type {any} */ (req).session;
-  // if (session.user.id !== req.params.id) {
-  //   return res.status(403).json({ error: "Forbidden" });
-  // }
-
+router.get("/:id", requireSelf, async (req, res) => {
   try {
-    const db = getDb();
-    const query = { _id: new ObjectId(req.params.id) };
-    const user = await db.collection("user").findOne(query);
+    const user = await fetchProfile(req.params.id);
     if (!user) return res.status(404).json({ error: "User not found" });
     res.json(user);
   } catch (err) {
@@ -82,78 +79,41 @@ router.get("/:id", async (req, res) => {
 });
 
 // ---------------------------------------------------------------------------
-// POST /users/add/:id
-// Ensures app-specific fields exist on the user document with default values.
-// better-auth creates the user on first OAuth login, but this backfills
-// any fields that weren't set during that initial creation.
-// ---------------------------------------------------------------------------
-router.post("/add/:id", async (req, res) => {
-  // const session = /** @type {any} */ (req).session;
-  // if (session.user.id !== req.params.id) {
-  //   return res.status(403).json({ error: "Forbidden" });
-  // }
-
-  try {
-    const db = getDb();
-    const query = { _id: new ObjectId(req.params.id) };
-
-    // Use an aggregation pipeline update so we can conditionally set fields
-    // only when they are missing, without overwriting existing data.
-    await db.collection("user").updateOne(
-      query,
-      [
-        {
-          $set: {
-            saved:       { $ifNull: ["$saved",       []] },
-            bio:         { $ifNull: ["$bio",         ""] },
-            major:       { $ifNull: ["$major",       ""] },
-            interests:   { $ifNull: ["$interests",   []] },
-            experiences: { $ifNull: ["$experiences", []] },
-          },
-        },
-      ]
-    );
-
-    const user = await db.collection("user").findOne(query);
-    if (!user) return res.status(404).json({ error: "User not found" });
-    res.json(user);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Error ensuring user defaults" });
-  }
-});
-
-// ---------------------------------------------------------------------------
 // POST /users/saved/:id
 // Adds or removes a single opportunity from the user's saved list.
 // Body: { opportunityId: string, action: "add" | "remove" }
+// Returns { saved: [opportunity ids] }. Saving a listing twice, or removing
+// one that isn't saved, is not an error.
 // ---------------------------------------------------------------------------
-router.post("/saved/:id", async (req, res) => {
-  // const session = /** @type {any} */ (req).session;
-  // if (session.user.id !== req.params.id) {
-  //   return res.status(403).json({ error: "Forbidden" });
-  // }
-
-  const { opportunityId, action } = req.body;
-  if (!opportunityId || !["add", "remove"].includes(action)) {
+router.post("/saved/:id", requireSelf, async (req, res) => {
+  const { opportunityId, action } = req.body ?? {};
+  if (typeof opportunityId !== "string" || !opportunityId || !["add", "remove"].includes(action)) {
     return res.status(400).json({
       error: 'Body must include opportunityId and action ("add" or "remove")',
     });
   }
 
-  const query = { _id: new ObjectId(req.params.id) };
-
   try {
-    const db = getDb();
-    const op =
-      action === "add"
-        ? { $addToSet: { saved: opportunityId } }
-        : { $pull: { saved: opportunityId } };
-
-    await db.collection("user").updateOne(query, op);
-    const user = await db.collection("user").findOne(query);
-    res.json({ saved: user?.saved ?? [] });
+    if (action === "add") {
+      await getPool().query(
+        `INSERT INTO public.saved_opportunities (user_id, opportunity_id)
+         VALUES ($1, $2)
+         ON CONFLICT DO NOTHING`,
+        [req.params.id, opportunityId]
+      );
+    } else {
+      await getPool().query(
+        `DELETE FROM public.saved_opportunities
+          WHERE user_id = $1 AND opportunity_id = $2`,
+        [req.params.id, opportunityId]
+      );
+    }
+    res.json({ saved: await fetchSaved(req.params.id) });
   } catch (err) {
+    // 23503: foreign key violation, so the listing (or user) doesn't exist.
+    if (/** @type {any} */ (err).code === "23503") {
+      return res.status(404).json({ error: "Opportunity not found" });
+    }
     console.error(err);
     res.status(500).json({ error: "Error updating saved opportunities" });
   }
@@ -161,33 +121,26 @@ router.post("/saved/:id", async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // POST /users/:id
-// Updates editable profile fields: bio, major, interests, experiences.
+// Updates the editable profile field: major.
 // Read-only CMU fields (isProfessor, class, colleges, departments) are ignored.
+// Returns the updated profile, in the same shape as GET /users/:id.
 // ---------------------------------------------------------------------------
-router.post("/:id", async (req, res) => {
-  const session = /** @type {any} */ (req).session;
-  if (session.user.id !== req.params.id) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
-
-  const EDITABLE_FIELDS = ["bio", "major", "interests", "experiences"];
-  /** @type {Record<string, any>} */
-  const updates = {};
-  for (const field of EDITABLE_FIELDS) {
-    if (req.body[field] !== undefined) {
-      updates[field] = req.body[field];
-    }
-  }
-
-  if (Object.keys(updates).length === 0) {
+router.post("/:id", requireSelf, async (req, res) => {
+  const { major } = req.body ?? {};
+  if (major === undefined) {
     return res.status(400).json({ error: "No editable fields provided" });
+  }
+  if (typeof major !== "string" || major.length > MAX_MAJOR_LENGTH) {
+    return res.status(400).json({ error: `major must be a string of at most ${MAX_MAJOR_LENGTH} characters` });
   }
 
   try {
-    const db = getDb();
-    await db.collection("user").updateOne(strId(req.params.id), { $set: updates });
-    const user = await db.collection("user").findOne(strId(req.params.id));
-    res.json(user);
+    const { rowCount } = await getPool().query(
+      `UPDATE public."user" SET major = $1, "updatedAt" = now() WHERE id = $2`,
+      [major.trim(), req.params.id]
+    );
+    if (rowCount === 0) return res.status(404).json({ error: "User not found" });
+    res.json(await fetchProfile(req.params.id));
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Error updating user" });

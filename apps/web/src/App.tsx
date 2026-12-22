@@ -13,7 +13,7 @@ import ProfessorProfile from "./pages/ProfessorProfile";
 import ProfileRoute from "./pages/ProfileRoute";
 
 import InfoPage from "./pages/InfoPage";
-import { useSession } from "./lib/authClient";
+import { useEffectiveSession } from "./lib/useEffectiveSession";
 
 const router = createBrowserRouter(
   createRoutesFromElements(
@@ -30,7 +30,9 @@ const router = createBrowserRouter(
 );
 
 const App = () => {
-  const { data: session, isPending } = useSession();
+  // The mock session stands in when signed out under mock mode (VITE_DEV_BYPASS_AUTH);
+  // otherwise, and always in production builds, this is the real session.
+  const { data: session, isPending } = useEffectiveSession();
 
   if (isPending) return null;
 
