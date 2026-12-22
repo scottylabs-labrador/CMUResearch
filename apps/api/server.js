@@ -5,7 +5,7 @@ import opportunities from "./routes/opportunities.js";
 import professors from "./routes/professors.js";
 import users from "./routes/users.js";
 import { connectToDatabase } from "./db/connection.js";
-import { createPostgresPool } from "./db/postgres.js";
+import { initPool } from "./db/postgres.js";
 import { initAuth } from "./auth.js";
 
 const PORT = process.env.PORT || 5050;
@@ -23,9 +23,11 @@ app.options("/*splat", cors(corsOptions));
 
 async function startServer() {
   try {
-    // Auth uses PostgreSQL. The other routes still use MongoDB.
-    const pool = createPostgresPool();
-    pool.on("error", (err) => console.error("PostgreSQL pool error:", err));
+    // One PostgreSQL pool, shared by auth and the routes (routes read it with getPool()).
+    // Routes not yet moved off MongoDB still need connectToDatabase() below.
+    const pool = initPool();
+    // Fail at startup, not on the first request, if PostgreSQL is unreachable.
+    await pool.query("SELECT 1");
     const auth = initAuth(pool);
     await connectToDatabase();
 
