@@ -2,6 +2,7 @@ import express from "express";
 import cors from "cors";
 import { toNodeHandler } from "better-auth/node";
 import opportunities from "./routes/opportunities.js";
+import catalog from "./routes/catalog.js";
 import professors from "./routes/professors.js";
 import users from "./routes/users.js";
 import { connectToDatabase } from "./db/connection.js";
@@ -37,6 +38,7 @@ async function startServer() {
 
     app.use(express.json());
     app.use("/opportunities", opportunities);
+    app.use("/catalog", catalog);
     app.use("/professors", professors);
     app.use("/users", users);
 

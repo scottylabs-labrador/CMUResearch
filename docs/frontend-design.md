@@ -147,7 +147,7 @@ Every component takes `className`, merged with `cx()` from `ui/cx.ts`, which joi
 - **Right:** the avatar menu with name, email, then "View public profile" (professors) or "Manage account" (students), and "Sign out".
 
 **Search (`/`).**
-- **Filter sidebar:** 296px wide, with College, Department, Education, Semester and Compensation groups. Each group header collapses its group and shows a Reset action when the group is active. "Reset all filters" is at the bottom.
+- **Filter sidebar:** 296px wide, with College, Department, Education, Semester and Compensation groups. College and department options come from `GET /catalog` (`lib/catalog.ts`), and so do the listing form's pickers, so both always match the names listings can be tagged with. Each group header collapses its group and shows a Reset action when the group is active. "Reset all filters" is at the bottom.
 - **Narrow screens:** below `lg`, the sidebar starts closed and opens over the results with a scrim that closes it on tap. When the sidebar is hidden, a "Show filters" button with an active-filter count sits before the search field.
 - **Results column:** capped at 80rem with 32px gutters (48px from `xl`). It holds the title with a result count, the sort control, the search field with its `/` hint, active-filter chips (with "Clear all" when two or more are active), then the cards. The header scrolls with the results.
 - **Cards:** the title is a stretched link covering the whole card, so the bookmark button isn't nested inside a link.
