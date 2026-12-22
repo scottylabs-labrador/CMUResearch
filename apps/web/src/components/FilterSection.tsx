@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import CheckIcon from "@mui/icons-material/Check";
-import { departmentOptions } from "../FilterData";
 import Button from "./ui/Button";
 import { cx } from "./ui/cx";
 import { ChevronLeftIcon } from "./ui/icons";
@@ -12,6 +11,9 @@ interface FilterSectionProps {
   visible: boolean;
   onToggleVisible: () => void;
   hideButtonRef?: React.Ref<HTMLButtonElement>;
+  /** College and department names from the catalog. */
+  colleges: string[];
+  departments: string[];
   collegeChecks: Record<string, boolean>;
   onCollegeCheck: (name: string, checked: boolean) => void;
   onCollegeReset: () => void;
@@ -25,18 +27,6 @@ interface FilterSectionProps {
   onSemesterChange: (value: string[]) => void;
   onResetAll: () => void;
 }
-
-const colleges = [
-  "All",
-  "College of Engineering",
-  "College of Fine Arts",
-  "Dietrich College",
-  "Heinz College",
-  "Mellon College of Science",
-  "School of Computer Science",
-  "Tepper School of Business",
-  "CMU Qatar",
-];
 
 const DEPARTMENT_PREVIEW_COUNT = 8;
 const educationOptions = ["Undergraduate", "Masters", "PhD"];
@@ -101,6 +91,8 @@ const FilterSection = ({
   visible,
   onToggleVisible,
   hideButtonRef,
+  colleges,
+  departments,
   collegeChecks,
   onCollegeCheck,
   onCollegeReset,
@@ -123,10 +115,8 @@ const FilterSection = ({
   });
   const toggle = (key: keyof typeof open) => setOpen((prev) => ({ ...prev, [key]: !prev[key] }));
   const [showAllDepartments, setShowAllDepartments] = useState(false);
-  const hiddenDepartmentCount = departmentOptions.length - DEPARTMENT_PREVIEW_COUNT;
-  const visibleDepartments = showAllDepartments
-    ? departmentOptions
-    : departmentOptions.slice(0, DEPARTMENT_PREVIEW_COUNT);
+  const hiddenDepartmentCount = departments.length - DEPARTMENT_PREVIEW_COUNT;
+  const visibleDepartments = showAllDepartments ? departments : departments.slice(0, DEPARTMENT_PREVIEW_COUNT);
 
   if (!visible) return null;
 
@@ -166,7 +156,7 @@ const FilterSection = ({
           onToggle={() => toggle("college")}
           action={anyCollege ? <ResetButton label="Reset college filters" onClick={onCollegeReset} /> : null}
         >
-          {colleges.map((college) => (
+          {["All", ...colleges].map((college) => (
             <FilterCheckbox
               key={college}
               label={college}
@@ -189,12 +179,12 @@ const FilterSection = ({
             ) : null
           }
         >
-          {visibleDepartments.map((opt) => (
+          {visibleDepartments.map((department) => (
             <FilterCheckbox
-              key={opt.value}
-              label={opt.label}
-              checked={selectedDepartment.includes(opt.value)}
-              onChange={() => onDepartmentChange(toggleValue(selectedDepartment, opt.value))}
+              key={department}
+              label={department}
+              checked={selectedDepartment.includes(department)}
+              onChange={() => onDepartmentChange(toggleValue(selectedDepartment, department))}
             />
           ))}
           {hiddenDepartmentCount > 0 ? (

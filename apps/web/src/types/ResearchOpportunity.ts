@@ -1,5 +1,7 @@
+/** The values of the form professors post a listing with. */
 export interface ResearchOpportunity {
   projectTitle: string;
+  /** Name → email. The poster is added as an owner whether or not they're listed. */
   contact: Record<string, string>;
   department: string[];
   description: string;
@@ -8,16 +10,8 @@ export interface ResearchOpportunity {
   position: string;
   prereqs: string[];
   relevantLinks: string[];
-  source: string;
-  timeAdded: string;
   timeCommitment: string;
   anticipatedEndDate: string;
   keywords: string[];
   colleges: string[];
-  enableApply: boolean;
 }
-
-// Fields excluded from the creation form (set programmatically):
-//   source      — defaults to "Created by Professor"
-//   timeAdded   — defaults to current date (e.g. "4/18/26")
-//   enableApply — defaults to false

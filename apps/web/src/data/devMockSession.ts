@@ -11,6 +11,10 @@ type MockUser = {
   isProfessor: boolean;
   firstName: string;
   lastName: string;
+  class: string;
+  affiliations: string[];
+  colleges: string[];
+  departments: string[];
   image?: string;
 };
 
@@ -36,6 +40,10 @@ const studentSession = (): MockSession => {
       isProfessor: false,
       firstName,
       lastName,
+      class: DEV_MOCK_PROFILE.class,
+      affiliations: ["Student"],
+      colleges: DEV_MOCK_PROFILE.colleges,
+      departments: DEV_MOCK_PROFILE.departments,
       image: DEV_MOCK_PROFILE.image,
     },
     session: {
@@ -55,6 +63,10 @@ const professorSession = (): MockSession => ({
     isProfessor: true,
     firstName: "Lauren",
     lastName: "Herckis",
+    class: "",
+    affiliations: ["Faculty"],
+    colleges: ["School of Computer Science"],
+    departments: ["Human-Computer Interaction Institute"],
   },
   session: {
     id: "mock-professor-session",

@@ -22,7 +22,7 @@ import Modal from "../components/ui/Modal";
 import Spinner from "../components/ui/Spinner";
 import Surface from "../components/ui/Surface";
 
-type FormData = Omit<ResearchOpportunity, "source" | "timeAdded" | "enableApply">;
+type FormData = ResearchOpportunity;
 
 const emptyOpportunity: FormData = {
   projectTitle: "",
@@ -50,7 +50,7 @@ const isFormValid = (data: FormData): boolean =>
   data.position.trim() !== "" &&
   data.anticipatedEndDate.trim() !== "";
 
-// The backend can list, create and delete a professor's listings; it has no way to edit one or to save profile changes.
+// The backend can list, create, edit and delete a professor's listings, but this page has no edit form yet, and profile changes can't be saved.
 const ProfessorDashboard = () => {
   const { data: session } = useEffectiveSession();
   const name = session?.user?.name ?? "";
@@ -143,11 +143,9 @@ const ProfessorDashboard = () => {
   const handleAdd = async () => {
     if (!isFormValid(newOpportunity) || submitting) return;
 
-    const now = new Date();
-    const timeAdded = `${now.getMonth() + 1}/${now.getDate()}/${String(now.getFullYear()).slice(-2)}`;
     setSubmitting(true);
     try {
-      await createOpportunity({ ...newOpportunity, source: "Created by " + name, timeAdded, enableApply: false });
+      await createOpportunity(newOpportunity);
       closeCreateForm();
       await loadListings();
     } catch (err) {

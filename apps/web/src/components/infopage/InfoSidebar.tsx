@@ -52,16 +52,19 @@ export const InfoContact = ({ contact, className }: InfoContactProps) => {
       </SectionLabel>
       <Surface className="divide-y divide-hairline">
         {contacts.map(([name, andrewId]) => (
-          <div key={andrewId} className="flex items-center gap-3 px-4 py-3">
+          <div key={name} className="flex items-center gap-3 px-4 py-3">
             <Avatar name={name} decorative />
             <div className="min-w-0">
               <p className="truncate text-body font-medium text-ink">{name}</p>
-              <a
-                href={`mailto:${contactEmail(andrewId)}`}
-                className={cx(linkHoverUnderline, "block truncate font-mono text-meta text-ink-secondary hover:text-ink")}
-              >
-                {contactEmail(andrewId)}
-              </a>
+              {/* Some scraped contacts have no email. */}
+              {andrewId ? (
+                <a
+                  href={`mailto:${contactEmail(andrewId)}`}
+                  className={cx(linkHoverUnderline, "block truncate font-mono text-meta text-ink-secondary hover:text-ink")}
+                >
+                  {contactEmail(andrewId)}
+                </a>
+              ) : null}
             </div>
           </div>
         ))}

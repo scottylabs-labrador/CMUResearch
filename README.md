@@ -7,7 +7,7 @@ Webapp which consolidates research opportunities across every Carnegie Mellon de
 | Directory | Purpose |
 | --- | --- |
 | `apps/web` | React, TypeScript, Tailwind and Vite frontend |
-| `apps/api` | Express, auth, MongoDB routes, and `dbschemas/` |
+| `apps/api` | Express API, Better Auth, and PostgreSQL migrations in `db/migrations/` |
 | `apps/scrapers` | Python collectors, CSV transforms, and database writers |
 | `docs` | Project documentation, including the [frontend design guide](docs/frontend-design.md) |
 
@@ -38,7 +38,7 @@ The web app will run at http://localhost:3000. Since the server isn't running, n
 npm run server
 ```
 
-The API runs on port 5050. Vite forwards `/api/auth/*` unchanged and strips `/api` for the other API routes. Existing API endpoints and data schemas are unchanged. Open http://localhost:3000 on your browser to view the web app. As always, send a message in the Slack channel if there are any difficulties with setup!
+The API runs on port 5050 and stores everything in PostgreSQL; `DATABASE_URL` in `config.env` points at the team's Railway database. Vite forwards `/api/auth/*` unchanged and strips `/api` for the other API routes. Open http://localhost:3000 on your browser to view the web app. As always, send a message in the Slack channel if there are any difficulties with setup!
 
 Other root commands:
 
@@ -50,11 +50,9 @@ npm run lint
 
 See [scraper setup and writer commands](apps/scrapers/README.md). Scrapers do not run during npm installation, frontend builds, or API startup.
 
-## PostgreSQL development tooling
+## PostgreSQL
 
-To start PostgreSQL schema or writer work, follow the [local database and SQL migration setup](apps/api/db/README.md).
-Use `npm run db:check` to verify your local connection and `npm run db:migrate -- up` to apply pending migrations.
-The shared migration history lives in `apps/api/db/migrations/`. The API and existing scrapers still use MongoDB until their follow-up migrations are implemented.
+The schema lives in `apps/api/db/migrations/` and is applied with node-pg-migrate. Use `npm run db:check` to verify your connection. `npm run db:migrate -- up` applies pending migrations to whatever `DATABASE_URL` points at, which is usually the shared Railway database, so coordinate before running it. See the [database and migration guide](apps/api/db/README.md).
 
 ## Migrating an existing checkout or deployment
 

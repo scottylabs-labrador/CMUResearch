@@ -73,7 +73,7 @@ Geist 400/500/600 and Geist Mono 400/500, loaded from Google Fonts with preconne
 - **Page tops:** the first ink on every page sits 32px below the nav.
 - **Cards:** `pt-4 px-5 pb-5`. The title's line height adds space above its capitals, so this reads as even padding.
 - **Section labels** sit about 15px above the first ink of their content: `mb-2` before boxed content, `mb-0.5` before plain text.
-- **Chips** (tags, filter chips, the add-interest input) are 24px tall.
+- **Chips** (tags and filter chips) are 24px tall.
 
 **Radii.** `rounded-surface` 14px for cards, panels and modals. `rounded-control` 10px for inputs, buttons and the nav pill. `rounded-chip` 6px for tags and badges.
 
@@ -147,7 +147,7 @@ Every component takes `className`, merged with `cx()` from `ui/cx.ts`, which joi
 - **Right:** the avatar menu with name, email, then "View public profile" (professors) or "Manage account" (students), and "Sign out".
 
 **Search (`/`).**
-- **Filter sidebar:** 296px wide, with College, Department, Education, Semester and Compensation groups. Each group header collapses its group and shows a Reset action when the group is active. "Reset all filters" is at the bottom.
+- **Filter sidebar:** 296px wide, with College, Department, Education, Semester and Compensation groups. College and department options come from `GET /catalog` (`lib/catalog.ts`), and so do the listing form's pickers, so both always match the names listings can be tagged with. Each group header collapses its group and shows a Reset action when the group is active. "Reset all filters" is at the bottom.
 - **Narrow screens:** below `lg`, the sidebar starts closed and opens over the results with a scrim that closes it on tap. When the sidebar is hidden, a "Show filters" button with an active-filter count sits before the search field.
 - **Results column:** capped at 80rem with 32px gutters (48px from `xl`). It holds the title with a result count, the sort control, the search field with its `/` hint, active-filter chips (with "Clear all" when two or more are active), then the cards. The header scrolls with the results.
 - **Cards:** the title is a stretched link covering the whole card, so the bookmark button isn't nested inside a link.
@@ -160,9 +160,9 @@ Every component takes `className`, merged with `cx()` from `ui/cx.ts`, which joi
 - **Related opportunities:** up to three listings that share a department or keyword, most overlap first. The section is hidden when nothing matches.
 
 **Student profile (`/profile`, `/dashboard`).**
-- **Content:** a profile header with avatar, name and a Details table (major, class, college, email), then bio, interests and skills, and experiences.
-- **Editing:** all fields save through `POST /users/:id`. A failed save rolls back and shows an `Alert`, and so does a failed load.
-- **Completion:** counts saved fields only (major, bio, interests, experiences).
+- **Content:** a profile header with avatar and name, then a Details table (major, class, college, email). Bio, interests and experiences were removed: the database has no columns for them.
+- **Editing:** only major is editable; it saves through `POST /users/:id`. Class, college and the other directory fields come from CMU sign-in and are read-only. A failed save rolls back and shows an `Alert`, and so does a failed load.
+- **Completion:** no completion meter, since major is the only field a student fills in.
 - **Professors** visiting these routes are redirected to their public profile.
 
 **Professor public profile (`/professor/:andrewId`).**

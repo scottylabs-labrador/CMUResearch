@@ -16,6 +16,7 @@ import { FilterListIcon, SearchIcon } from "../components/ui/icons";
 import { useSlashToFocus } from "../components/ui/useSlashToFocus";
 import { ResearchType } from "../DataTypes";
 import { matchesCompensation } from "../utils";
+import { useCatalog } from "../lib/catalog";
 import { fetchOpportunities } from "../lib/opportunities";
 
 // The header and the results share one capped, centered column so wide screens keep side margins.
@@ -41,6 +42,9 @@ const FilterPage = () => {
 
   // College checkboxes
   const [collegeChecks, setCollegeChecks] = useState<Record<string, boolean>>({});
+  const { catalog } = useCatalog();
+  const collegeNames = useMemo(() => catalog?.colleges.map((c) => c.name) ?? [], [catalog]);
+  const departmentNames = useMemo(() => catalog?.departments.map((d) => d.name) ?? [], [catalog]);
 
   // Dropdown filters
   const [selectedDepartment, setSelectedDepartment] = useState<string[]>([]);
@@ -96,12 +100,12 @@ const FilterPage = () => {
         const abbr: Record<string, string> = {
           "College of Engineering": "Engineering",
           "College of Fine Arts": "CFA",
-          "Dietrich College": "Dietrich",
-          "Heinz College": "Heinz",
+          "Dietrich College of Humanities and Social Sciences": "Dietrich",
+          "Heinz College of Information Systems and Public Policy": "Heinz",
           "Mellon College of Science": "MCS",
           "School of Computer Science": "SCS",
           "Tepper School of Business": "Tepper",
-          "CMU Qatar": "Qatar",
+          "Carnegie Mellon University Qatar": "Qatar",
         };
         filters.push({ label: abbr[name] || name, type: "college", value: name });
       }
@@ -137,11 +141,7 @@ const FilterPage = () => {
   const handleCollegeCheck = (name: string, checked: boolean) => {
     if (name === "All") {
       const allChecks: Record<string, boolean> = {};
-      [
-        "All", "College of Engineering", "College of Fine Arts", "Dietrich College",
-        "Heinz College", "Mellon College of Science", "School of Computer Science",
-        "Tepper School of Business", "CMU Qatar",
-      ].forEach((c) => { allChecks[c] = checked; });
+      ["All", ...collegeNames].forEach((c) => { allChecks[c] = checked; });
       setCollegeChecks(allChecks);
     } else {
       setCollegeChecks((prev) => {
@@ -235,11 +235,7 @@ const FilterPage = () => {
 
     // Sort
     if (sortBy === "time") {
-      results = [...results].sort((a, b) => {
-        const ta = a.timeAdded || "";
-        const tb = b.timeAdded || "";
-        return tb.localeCompare(ta);
-      });
+      results = [...results].sort((a, b) => (b.createdAt || "").localeCompare(a.createdAt || ""));
     }
 
     return results;
@@ -267,6 +263,8 @@ const FilterPage = () => {
         visible={sidebarVisible}
         onToggleVisible={() => setFiltersVisible(false)}
         hideButtonRef={hideFiltersRef}
+        colleges={collegeNames}
+        departments={departmentNames}
         collegeChecks={collegeChecks}
         onCollegeCheck={handleCollegeCheck}
         onCollegeReset={handleCollegeReset}
