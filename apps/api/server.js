@@ -5,7 +5,6 @@ import opportunities from "./routes/opportunities.js";
 import catalog from "./routes/catalog.js";
 import professors from "./routes/professors.js";
 import users from "./routes/users.js";
-import { connectToDatabase } from "./db/connection.js";
 import { initPool } from "./db/postgres.js";
 import { initAuth } from "./auth.js";
 
@@ -25,12 +24,10 @@ app.options("/*splat", cors(corsOptions));
 async function startServer() {
   try {
     // One PostgreSQL pool, shared by auth and the routes (routes read it with getPool()).
-    // Routes not yet moved off MongoDB still need connectToDatabase() below.
     const pool = initPool();
     // Fail at startup, not on the first request, if PostgreSQL is unreachable.
     await pool.query("SELECT 1");
     const auth = initAuth(pool);
-    await connectToDatabase();
 
     // Auth routes MUST be mounted before express.json().
     // Express v5 uses /*splat instead of /* for wildcard routes.
