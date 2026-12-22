@@ -4,25 +4,23 @@ import { isDevBypass } from "./devBypass";
 
 const listOf = (value: unknown): string[] => (Array.isArray(value) ? value : value ? [String(value)] : []);
 
-/** A Professors document in the shape the UI renders. */
+/** A professor from GET /professors/:id in the shape the UI renders. The API has no profile picture yet. */
 const toProfessor = (data: any): ProfessorType => ({
-  _id: data._id,
-  name: data.Name ?? "",
-  department: listOf(data.Department),
-  college: listOf(data.College),
-  email: data.Email ?? data.email ?? "",
-  phoneNumber: data["Phone Number"],
-  bio: data.Bio,
-  media: data.Media,
-  positions: data.Positions,
-  tags: data.Tags,
-  profilePicture: data["Profile Picture"],
+  _id: data.id,
+  name: data.name ?? "",
+  department: listOf(data.departments),
+  college: listOf(data.colleges),
+  email: data.email ?? "",
+  bio: data.bio ?? undefined,
+  media: data.media ?? [],
+  positions: data.positions ?? [],
+  tags: data.tags ?? [],
 });
 
 /** Looks a professor up by Andrew ID, email or id. Resolves null when there is no such professor. */
 export async function fetchProfessor(id: string): Promise<ProfessorType | null> {
   try {
-    const res = await fetch(`http://localhost:5050/professors/${encodeURIComponent(id.trim())}`);
+    const res = await fetch(`/api/professors/${encodeURIComponent(id.trim())}`);
     if (res.ok) return toProfessor(await res.json());
     if (res.status !== 404) throw new Error(res.statusText);
   } catch (err) {

@@ -30,7 +30,6 @@ export interface ProfessorType {
   department: string[];
   college: string[];
   email: string;
-  phoneNumber?: string;
   bio?: Record<string, string>;
   media?: string[];
   positions?: { institution: string; position: string; startDate: string }[];
