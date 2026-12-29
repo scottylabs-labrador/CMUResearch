@@ -154,7 +154,7 @@ Every component takes `className`, merged with `cx()` from `ui/cx.ts`, which joi
 - **States:** a spinner while loading, "No opportunities match" when filters exclude everything, and "Couldn’t load opportunities" on a load error.
 
 **Opportunity (`/info/:id`).**
-- **Header:** Back, the title, a byline (contacts linked to their profiles · department · college), keyword tags, then Apply now and Save.
+- **Header:** Back, the title, a byline (contacts linked to their profiles · department · college), keyword tags, then Save. Apply now is commented out in `InfoPageHeader.tsx` until it really sends an application.
 - **Body on wide screens:** a reading column (About, Prerequisites, Relevant links) beside a 340px side column (Details, Contact).
 - **Body on phones:** Details comes first, then the reading sections, then Contact.
 - **Related opportunities:** up to three listings that share a department or keyword, most overlap first. The section is hidden when nothing matches.

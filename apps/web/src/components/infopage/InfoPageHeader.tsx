@@ -68,9 +68,11 @@ const InfoPageHeader: React.FC<InfoPageHeaderProps> = ({
       ) : null}
 
       <div className="flex items-center gap-2">
+        {/* Hidden until applying does something: the popup it opens says the resume was uploaded but sends nothing.
         <Button variant="primary" onClick={onApplyClick} iconRight={<ArrowForwardIcon size={10} />}>
           Apply now
         </Button>
+        */}
         <Button
           onClick={onBookmarkToggle}
           aria-pressed={isBookmarked}
