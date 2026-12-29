@@ -65,3 +65,16 @@ def parse_local_datetime(text, formats):
         except ValueError:
             continue
     return None
+
+
+def same_person_emails(email):
+    """The addresses known to belong to the same person as this one, itself included.
+
+    x@andrew.cmu.edu and x@cs.cmu.edu are the same Andrew ID. x@cmu.edu is an alias its
+    owner chose, so it may be someone else's Andrew ID and only ever equals itself.
+    """
+    email = email.lower()
+    local, _, domain = email.partition("@")
+    if domain in ("andrew.cmu.edu", "cs.cmu.edu"):
+        return [f"{local}@andrew.cmu.edu", f"{local}@cs.cmu.edu"]
+    return [email]

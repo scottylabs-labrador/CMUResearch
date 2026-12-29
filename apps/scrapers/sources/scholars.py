@@ -24,6 +24,9 @@ COLLEGES = {
 # Scholars groups that belong to a college under another name
 GROUP_ALIASES = {"Software Engineering Institute": "School of Computer Science"}
 
+# Department names the catalog has under another name
+DEPARTMENT_ALIASES = {"Statistics": "Statistics and Data Science Department"}
+
 HEADERS = {
     "Accept": "application/json",
     "Origin": SOURCE,
@@ -81,6 +84,7 @@ def parse_professor(summary, detail, colleges_by_group):
 
     positions = detail.get("positions") or []
     department = clean(positions[0].get("department")) if positions and isinstance(positions[0], dict) else ""
+    department = DEPARTMENT_ALIASES.get(department, department)
     colleges = []
     for group_id in detail.get("explicitGroupMemberships") or []:
         college = colleges_by_group.get(str(group_id))

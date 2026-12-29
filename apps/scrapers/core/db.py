@@ -4,8 +4,12 @@
   last time instead of adding a duplicate.
 - Departments and colleges are looked up by name in the catalog tables, which a
   migration fills. Names with no catalog row are reported, not created.
-- Contacts are linked as opportunity owners only when a professor with that email
-  (or the same Andrew ID at a cmu.edu address) already exists. Others are reported.
+- Contacts become the listing's owners (opportunity_owners -> professors), which lets
+  them edit it in the app. A contact with no professor row is reported and left out,
+  and a listing whose contacts all have none is skipped. Writers never create a
+  professor from a contact, so run the professor sources first.
+- A professor source takes over an 'app' row (made by the API when someone posts a
+  listing) for the same person instead of adding a second one.
 - Links are only added, never removed.
 
 Writers never create or alter tables; schema changes go in apps/api/db/migrations/.
@@ -13,6 +17,8 @@ Writers never create or alter tables; schema changes go in apps/api/db/migration
 import uuid
 from collections import Counter
 from dataclasses import dataclass, field
+
+from core.normalize import same_person_emails
 
 # Fixed namespace so the same (table, source, source_key) always gives the same id.
 ID_NAMESPACE = uuid.UUID("6f1c2a52-4d0e-4f7b-9a43-3c1d8e2b7a90")
@@ -51,7 +57,9 @@ class WriteReport:
     links: Counter = field(default_factory=Counter)
     unknown_departments: set = field(default_factory=set)
     unknown_colleges: set = field(default_factory=set)
-    unmatched_contacts: set = field(default_factory=set)
+    # (listing title, [contacts with no professor row])
+    skipped_opportunities: list = field(default_factory=list)  # no known contact: not written
+    left_out_contacts: list = field(default_factory=list)      # written with its known contacts only
 
 
 def connect(url):
@@ -118,6 +126,15 @@ RETURNING id, (xmax = 0) AS inserted
 """
 
 
+# Hand an 'app' row to a professor source, so the upsert that follows updates it.
+ADOPT_SQL = """
+UPDATE professors SET source = %(source)s, source_key = %(source_key)s
+WHERE id = %(id)s AND source = 'app' AND NOT EXISTS (
+  SELECT 1 FROM professors WHERE source = %(source)s AND source_key = %(source_key)s
+)
+"""
+
+
 class _Writer:
     def __init__(self, cur, report):
         self.cur = cur
@@ -126,13 +143,19 @@ class _Writer:
         self._professor_by_email = {}
 
     def _lookup(self, table, name):
+        """Catalog id for a name. "Physics" also finds "Physics Department", and "Drama" "School of Drama"."""
         key = (table, name.strip().lower())
         if key not in self._catalog:
-            self.cur.execute(
-                f"SELECT id FROM {table} WHERE lower(btrim(name)) = %s", (key[1],)
-            )
-            row = self.cur.fetchone()
-            self._catalog[key] = row[0] if row else None
+            names = [key[1]]
+            if table == "departments":
+                names += [f"{key[1]} department", f"school of {key[1]}"]
+            self._catalog[key] = None
+            for candidate in names:
+                self.cur.execute(f"SELECT id FROM {table} WHERE lower(btrim(name)) = %s", (candidate,))
+                row = self.cur.fetchone()
+                if row:
+                    self._catalog[key] = row[0]
+                    break
         return self._catalog[key]
 
     def _link_catalog(self, link_table, owner_column, owner_id, table, names, unknown):
@@ -157,6 +180,9 @@ class _Writer:
 
     def professor(self, p):
         from psycopg.types.json import Jsonb
+        existing_id = self._find_professor(p.email) if p.email else None
+        if existing_id:
+            self.cur.execute(ADOPT_SQL, {"id": existing_id, "source": p.source, "source_key": p.source_key})
         row_id = self._upsert(PROFESSOR_SQL, {
             "id": make_id("professors", p.source, p.source_key),
             "name": p.name,
@@ -179,21 +205,27 @@ class _Writer:
         email = email.lower()
         if email in self._professor_by_email:
             return self._professor_by_email[email]
-        self.cur.execute("SELECT id FROM professors WHERE lower(email) = %s LIMIT 1", (email,))
-        row = self.cur.fetchone()
-        if row is None and email.endswith("cmu.edu"):
-            # Same Andrew ID at another CMU address (andrew.cmu.edu, cs.cmu.edu, ...)
+        row = None
+        # This exact address first, then the same Andrew ID at the other domain
+        for address in sorted(same_person_emails(email), key=lambda a: a != email):
             self.cur.execute(
-                "SELECT id FROM professors WHERE lower(split_part(email, '@', 1)) = %s "
-                "AND lower(email) LIKE %s LIMIT 2",
-                (email.split("@", 1)[0], "%cmu.edu"),
+                "SELECT id FROM professors WHERE lower(email) = %s "
+                "ORDER BY user_id IS NOT NULL DESC, created_at LIMIT 1", (address,)
             )
-            rows = self.cur.fetchall()
-            row = rows[0] if len(rows) == 1 else None
+            row = self.cur.fetchone()
+            if row:
+                break
         self._professor_by_email[email] = row[0] if row else None
         return self._professor_by_email[email]
 
     def opportunity(self, o):
+        owners = [(c, self._find_professor(c.email) if c.email else None) for c in o.contacts]
+        unknown = [c.email or c.name for c, professor_id in owners if professor_id is None]
+        if unknown and len(unknown) == len(owners):
+            self.report.skipped_opportunities.append((o.project_title, unknown))
+            return
+        if unknown:
+            self.report.left_out_contacts.append((o.project_title, unknown))
         row_id = self._upsert(OPPORTUNITY_SQL, {
             "id": make_id("research_opportunities", o.source, o.source_key),
             "project_title": o.project_title,
@@ -215,14 +247,13 @@ class _Writer:
                            "departments", o.departments, self.report.unknown_departments)
         self._link_catalog("opportunity_colleges", "opportunity_id", row_id,
                            "colleges", o.colleges, self.report.unknown_colleges)
-        for contact in o.contacts:
-            professor_id = self._find_professor(contact.email) if contact.email else None
+        for _, professor_id in owners:
             if professor_id is None:
-                self.report.unmatched_contacts.add(contact.email or contact.name)
                 continue
+            # clock_timestamp(), like the API: owners are shown in the order they were added.
             self.cur.execute(
-                "INSERT INTO opportunity_owners (opportunity_id, professor_id) VALUES (%s, %s) "
-                "ON CONFLICT DO NOTHING",
+                "INSERT INTO opportunity_owners (opportunity_id, professor_id, created_at) "
+                "VALUES (%s, %s, clock_timestamp()) ON CONFLICT DO NOTHING",
                 (row_id, professor_id),
             )
             self.report.links["opportunity_owners"] += 1

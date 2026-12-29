@@ -10,7 +10,7 @@ from typing import Optional
 
 @dataclass
 class Contact:
-    """A person named on a listing. Linked to `professors` by email when one matches."""
+    """A person named on a listing. The writer makes them its owner, so name and email must be the same person."""
     name: str
     email: Optional[str] = None
 

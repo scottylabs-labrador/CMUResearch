@@ -36,15 +36,15 @@ python apps/scrapers/run.py hcii --write            # upsert into PostgreSQL
 | `hcii` | HCII Google Form response sheet, live (CSV export) | `research_opportunities` and its links |
 | `scs` | `sources/data/scs_undergrad_opportunities.csv`, a manual export (the SCS page needs a CMU login); `--input` takes a newer one | `research_opportunities` and its links |
 
-Run `scholars` before the listing sources. Contacts are linked as owners only to professors that already exist.
+Write `scholars` first: a listing is skipped when none of its contacts are in `professors`.
 
 ## How writes work
 
 - Each run is one transaction: it all lands or none of it does.
 - Rows are upserted on `(source, source_key)`. `source` is the site or sheet a row came from; `source_key` identifies the row within it. Rerunning updates rows instead of duplicating them. IDs are derived from `source` and `source_key`, so a row keeps its ID across reruns and database rebuilds.
 - `created_at` comes from the source's own date (the form timestamp, the sheet's Date Added) when there is one.
-- Departments and colleges are matched by name to the catalog tables. Missing names are listed in the output, not created. The catalog will be filled by a migration.
-- Contacts are linked to a professor with the same email or the same Andrew ID at a cmu.edu address. Unmatched contacts are counted in the output and not stored.
+- Departments and colleges are matched by name to the catalog tables. "Physics" also finds "Physics Department", and "Drama" finds "School of Drama". Missing names are listed in the output, not created; the catalog comes from `002_seed_colleges_departments.sql`.
+- Contacts become the listing's owners (`opportunity_owners` → `professors`), and owners can edit and delete it in the app. A contact is matched to a professor with the same email, or the same Andrew ID at `@andrew.cmu.edu` and `@cs.cmu.edu`. An `@cmu.edu` address is an alias, so it only matches exactly. Contacts with no match are left out, and a listing whose contacts all have no match is skipped, because whether postdocs and PhD students can own listings is undecided. The output names both. Listings with no contact at all are kept. When the API has already made a `source = 'app'` row for someone `scholars` finds later, `scholars` takes over that row.
 - Links are only added. Nothing is deleted.
 
 Writers never create or alter tables. Schema changes go in `apps/api/db/migrations/`.

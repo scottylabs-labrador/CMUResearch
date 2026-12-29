@@ -5,6 +5,7 @@
 Never print the value: it contains the database password.
 """
 import os
+import re
 from pathlib import Path
 
 SCRAPERS_DIR = Path(__file__).resolve().parents[1]
@@ -32,15 +33,21 @@ def read_env_file(path):
     return values
 
 
+def _for_psycopg(url):
+    """`sslmode=no-verify` exists only in Node's pg. libpq calls the same thing (encrypted,
+    certificate not checked) `require`."""
+    return re.sub(r"([?&]sslmode=)no-verify(?=&|$)", r"\1require", url)
+
+
 def database_url(config_path=API_CONFIG):
     url = os.environ.get("DATABASE_URL", "").strip()
     if url:
-        return url
+        return _for_psycopg(url)
     path = Path(config_path)
     if path.is_file():
         url = read_env_file(path).get("DATABASE_URL", "").strip()
         if url:
-            return url
+            return _for_psycopg(url)
     raise ConfigError(
         f"DATABASE_URL is not set in the environment or in {path}. "
         "See apps/api/db/README.md."

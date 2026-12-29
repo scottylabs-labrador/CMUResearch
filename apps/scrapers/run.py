@@ -4,8 +4,8 @@
     python apps/scrapers/run.py hcii --json out.json   # also save every row
     python apps/scrapers/run.py hcii --write           # upsert into PostgreSQL
 
-Run `scholars` before the listing sources: contacts are linked only to professors
-that already exist.
+Listing contacts become the listing's owners. Contacts who aren't in `professors`
+are left out, and a listing with no known contact is skipped, so write `scholars` first.
 """
 import argparse
 import inspect
@@ -63,8 +63,14 @@ def print_report(report):
         print(f"  departments not in the catalog: {', '.join(sorted(report.unknown_departments))}")
     if report.unknown_colleges:
         print(f"  colleges not in the catalog: {', '.join(sorted(report.unknown_colleges))}")
-    if report.unmatched_contacts:
-        print(f"  {len(report.unmatched_contacts)} contacts matched no professor (not linked)")
+    for label, listings in (
+        ("opportunities written without the contacts who aren't in professors", report.left_out_contacts),
+        ("opportunities skipped, no contact in professors", report.skipped_opportunities),
+    ):
+        if listings:
+            print(f"  {len(listings)} {label}:")
+        for title, unknown in listings:
+            print(f"    {title}: {', '.join(unknown)}")
 
 
 def main(argv=None):

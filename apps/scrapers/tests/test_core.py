@@ -38,6 +38,10 @@ class ConfigTests(unittest.TestCase):
             with self.assertRaises(config.ConfigError):
                 config.database_url(path)
 
+    def test_translates_node_only_sslmode(self):
+        with patch.dict(os.environ, {"DATABASE_URL": "postgresql://h/db?sslmode=no-verify&x=1"}):
+            self.assertEqual(config.database_url(), "postgresql://h/db?sslmode=require&x=1")
+
     def test_default_path_is_api_config(self):
         self.assertEqual(config.API_CONFIG, ROOT.parent / "api" / "config.env")
 

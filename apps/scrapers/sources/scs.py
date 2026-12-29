@@ -16,14 +16,14 @@ DEFAULT_CSV = Path(__file__).resolve().parent / "data" / "scs_undergrad_opportun
 SCS = "School of Computer Science"
 # Department column value -> (department name, college name)
 DEPARTMENTS = {
-    "CBD": ("Ray and Stephanie Lane Computational Biology Department", SCS),
+    "CBD": ("Computational Biology Department", SCS),
     "CSD": ("Computer Science Department", SCS),
     "HCII": ("Human-Computer Interaction Institute", SCS),
     "LTI": ("Language Technologies Institute", SCS),
     "MLD": ("Machine Learning Department", SCS),
     "RI": ("Robotics Institute", SCS),
     "S3D": ("Software and Societal Systems Department", SCS),
-    "Mechanical Engineering": ("Mechanical Engineering", "College of Engineering"),
+    "Mechanical Engineering": ("Mechanical Engineering Department", "College of Engineering"),
 }
 
 # Labels inside the unnamed details column, in page order

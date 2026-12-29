@@ -54,6 +54,50 @@ class HciiTests(unittest.TestCase):
         self.assertEqual(result.opportunities[0].source_key, "row:2")
         self.assertIsNone(result.opportunities[0].created_at)
 
+    def contacts(self, *rows):
+        """Contacts per listing, for rows of (submitter address, your name, email contact)."""
+        out = io.StringIO()
+        writer = csv.writer(out)
+        writer.writerow(["Timestamp", "Email Address", "Project Title", "Your Name", "Email Contact"])
+        for i, (submitter, name, contact) in enumerate(rows):
+            writer.writerow([f"1/{i + 1}/2026 9:00:00", submitter, f"P{i}", name, contact])
+        return [[(c.name, c.email) for c in o.contacts] for o in hcii.parse(out.getvalue()).opportunities]
+
+    def test_people_named_in_the_email_cell(self):
+        listed, labelled = self.contacts(
+            ("clee@andrew.cmu.edu", "Cara Lee", "abo@andrew.cmu.edu (Ann Bo), clee@andrew.cmu.edu"),
+            ("xz9@andrew.cmu.edu", "Xi Zed", "Xi Zed (xz9@andrew.cmu.edu); Faculty Advisor: Ann Bo (abo@andrew.cmu.edu)"),
+        )
+        self.assertEqual(listed, [("Ann Bo", "abo@andrew.cmu.edu"), ("Cara Lee", "clee@andrew.cmu.edu")])
+        self.assertEqual(labelled, [("Xi Zed", "xz9@andrew.cmu.edu"), ("Ann Bo", "abo@andrew.cmu.edu")])
+
+    def test_name_is_not_given_someone_elses_address(self):
+        # A professor submits a form with a colleague as the contact, who is named on another row.
+        other, unnamed, named = self.contacts(
+            ("profsmith@cs.cmu.edu", "Pat Smith", "mlee3@andrew.cmu.edu"),
+            ("profsmith@cs.cmu.edu", "Pat Smith", "qqq@andrew.cmu.edu"),
+            ("mlee3@andrew.cmu.edu", "Mo Lee", "mlee3@andrew.cmu.edu"),
+        )
+        self.assertEqual(other, [("Mo Lee", "mlee3@andrew.cmu.edu"), ("Pat Smith", "profsmith@cs.cmu.edu")])
+        self.assertEqual(unnamed, [("qqq", "qqq@andrew.cmu.edu"), ("Pat Smith", "profsmith@cs.cmu.edu")])
+        self.assertEqual(named, [("Mo Lee", "mlee3@andrew.cmu.edu")])
+
+    def test_one_person_keeps_one_address(self):
+        rows = self.contacts(
+            ("kimo@cmu.edu", "Kimo Ray (https://kimo.example/)", "kimo@cmu.ed"),
+            ("kray@andrew.cmu.edu", "Kimo Ray, PhD", "kray@andrew.cmu.edu"),
+        )
+        self.assertEqual(rows, [[("Kimo Ray", "kray@andrew.cmu.edu")]] * 2)
+
+    def test_alias_is_not_taken_for_an_andrew_id(self):
+        _, cs, alias = self.contacts(
+            ("ann@andrew.cmu.edu", "Ann Bo", "ann@andrew.cmu.edu"),
+            ("cyrus@andrew.cmu.edu", "Cyrus Fu", "ann@cs.cmu.edu"),
+            ("cyrus@andrew.cmu.edu", "Cyrus Fu", "ann@cmu.edu"),
+        )
+        self.assertEqual(cs[0], ("Ann Bo", "ann@andrew.cmu.edu"))
+        self.assertEqual(alias[0], ("ann", "ann@cmu.edu"))
+
     def test_live_fetch_uses_export_url(self):
         session = MagicMock()
         session.get.return_value.text = (FIXTURES / "hcii_sample.csv").read_text(encoding="utf-8")
