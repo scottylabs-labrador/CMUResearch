@@ -159,7 +159,10 @@ def detail(i):
         "positions": [{"department": "Robotics Institute"}],
         "explicitGroupMemberships": [1, 2, 3],
         "tabSummaryAbout": {"value": "<p>Bio</p>", "htmlStripped": "Bio"},
-        "embeddableMediaList": [{"url": "https://video"}, "https://plain"],
+        "embeddableMediaList": [
+            {"title": "Talk", "description": "", "embedLink": "https://embed/1", "externalLink": "https://video/1"},
+            {"title": "Embed only", "embedLink": "https://embed/2"},
+        ],
         "academicAppointments": [{"position": "Professor"}],
         "tags": {"implicit": [{"value": "robots"}, "learning"]},
     }
@@ -174,7 +177,7 @@ class ScholarsTests(unittest.TestCase):
         self.assertEqual(prof.email, "p7@andrew.cmu.edu")
         self.assertEqual(prof.colleges, ["School of Computer Science"])
         self.assertEqual(prof.departments, ["Robotics Institute"])
-        self.assertEqual(prof.media, ["https://video", "https://plain"])
+        self.assertEqual(prof.media, ["https://video/1", "https://embed/2"])
         self.assertEqual(prof.tags, ["robots", "learning"])
         self.assertEqual(prof.bio["htmlStripped"], "Bio")
 

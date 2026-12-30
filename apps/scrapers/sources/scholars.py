@@ -103,7 +103,7 @@ def parse_professor(summary, detail, colleges_by_group):
         source_key=discovery_id,
         email=clean(email).lower() or None,
         bio=bio if isinstance(bio, dict) else {},
-        media=_text_items(detail.get("embeddableMediaList"), "url", "link", "value"),
+        media=_text_items(detail.get("embeddableMediaList"), "externalLink", "embedLink"),
         positions=list(detail.get("academicAppointments") or []),
         tags=_text_items(tags, "value", "label", "name", "text"),
         departments=[department] if department else [],
