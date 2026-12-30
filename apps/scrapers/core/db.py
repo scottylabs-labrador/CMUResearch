@@ -10,6 +10,9 @@
   professor from a contact, so run the professor sources first.
 - A professor source takes over an 'app' row (made by the API when someone posts a
   listing) for the same person instead of adding a second one.
+- Someone another professor source already added is reported and left as they are, so
+  each person keeps one profile. Here a matching name is enough, unlike for contacts:
+  a wrong match only leaves a profile out, while a wrong owner could edit a listing.
 - Links are only added, never removed.
 
 Writers never create or alter tables; schema changes go in apps/api/db/migrations/.
@@ -18,7 +21,7 @@ import uuid
 from collections import Counter
 from dataclasses import dataclass, field
 
-from core.normalize import same_person_emails
+from core.normalize import name_key, same_person_emails
 
 # Fixed namespace so the same (table, source, source_key) always gives the same id.
 ID_NAMESPACE = uuid.UUID("6f1c2a52-4d0e-4f7b-9a43-3c1d8e2b7a90")
@@ -60,6 +63,8 @@ class WriteReport:
     # (listing title, [contacts with no professor row])
     skipped_opportunities: list = field(default_factory=list)  # no known contact: not written
     left_out_contacts: list = field(default_factory=list)      # written with its known contacts only
+    # (scraped name, scraped email, email in the database): another source has them, not written
+    already_listed: list = field(default_factory=list)
 
 
 def connect(url):
@@ -141,6 +146,7 @@ class _Writer:
         self.report = report
         self._catalog = {}
         self._professor_by_email = {}
+        self._stored_professors = None
 
     def _lookup(self, table, name):
         """Catalog id for a name. "Physics" also finds "Physics Department", and "Drama" "School of Drama"."""
@@ -178,8 +184,27 @@ class _Writer:
         (self.report.inserted if inserted else self.report.updated)[kind] += 1
         return row_id
 
+    def _already_listed(self, p):
+        """The (source, source_key, name, email) another professor source has for this person, if any."""
+        if self._stored_professors is None:
+            self.cur.execute(
+                "SELECT source, source_key, name, email FROM professors "
+                "WHERE source IS NOT NULL AND source <> 'app'"
+            )
+            self._stored_professors = self.cur.fetchall()
+        if any((s, key) == (p.source, p.source_key) for s, key, _, _ in self._stored_professors):
+            return None  # this source's own row: a rerun updates it
+        others = [row for row in self._stored_professors if row[0] != p.source]
+        emails = same_person_emails(p.email) if p.email else []
+        by_email = next((row for row in others if (row[3] or "").lower() in emails), None)
+        return by_email or next((row for row in others if name_key(row[2]) == name_key(p.name)), None)
+
     def professor(self, p):
         from psycopg.types.json import Jsonb
+        listed = self._already_listed(p)
+        if listed:
+            self.report.already_listed.append((p.name, p.email, listed[3]))
+            return
         existing_id = self._find_professor(p.email) if p.email else None
         if existing_id:
             self.cur.execute(ADOPT_SQL, {"id": existing_id, "source": p.source, "source_key": p.source_key})

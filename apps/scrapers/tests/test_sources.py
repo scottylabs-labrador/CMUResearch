@@ -12,7 +12,7 @@ FIXTURES = ROOT / "tests" / "fixtures"
 sys.path.insert(0, str(ROOT))
 
 from core.db import validate  # noqa: E402
-from sources import SOURCES, hcii, scholars, scs  # noqa: E402
+from sources import SOURCES, hcii, hcii_faculty, scholars, scs  # noqa: E402
 
 NO_NETWORK = patch.object(socket, "create_connection", side_effect=AssertionError("network used"))
 
@@ -225,6 +225,60 @@ class ScholarsTests(unittest.TestCase):
             result = scholars.scrape(session=session, limit=3)
         self.assertEqual(len(result.professors), 3)
         self.assertEqual(session.get.call_count, 3)
+
+
+DIRECTORY = """
+<h1>Faculty</h1>
+<div class="person-teaser"><a href="/people/zoe-rose"><img src="x.jpg"></a>
+  <h2><a href="/people/zoe-rose"><span>Zoë Rosé</span></a></h2>
+  <h3 class="faculty-content-heading-position">Professor &amp; Director </h3>
+  <h3 class="faculty-content-heading-position">Another Institute</h3>
+  <div class="person-links"><a href="mailto:Zoe@cmu.edu">Zoe@cmu.edu</a></div></div>
+<div class="person-teaser">
+  <h2><a href="/people/bo-lee"><span>Bo Lee</span></a></h2>
+  <h3 class="faculty-content-heading-position">Assistant Professor</h3></div>
+"""
+PERSON = """
+<ul class="research-areas"><li><a href="/a">Social Computing</a></li><li><a href="/b">Human-Centered AI</a></li></ul>
+<div class="person-details panel2"><h4>Advisees</h4><a href="mailto:student@andrew.cmu.edu">Student</a></div>
+<div class="person-main"><div class="person-bio"><p>First &amp;
+ second.</p><div>More <a href="/x">here</a>.</div></div>
+<div class="research-interests"><h2>Research Interests</h2><p>Robots</p></div>
+<div class="related-news"><p>Unrelated news</p></div></div>
+"""
+
+
+class HciiFacultyTests(unittest.TestCase):
+    def session(self, directory=DIRECTORY, broken=()):
+        def get(url, **kwargs):
+            if url in broken:
+                raise OSError("boom")
+            return MagicMock(text=directory if url == hcii_faculty.SOURCE else PERSON)
+        return MagicMock(get=MagicMock(side_effect=get))
+
+    def test_field_mapping(self):
+        with NO_NETWORK:
+            result = hcii_faculty.scrape(session=self.session())
+        zoe, bo = result.professors
+        self.assertEqual(validate(result), [])
+        self.assertEqual((zoe.name, zoe.email), ("Zoë Rosé", "zoe@cmu.edu"))
+        self.assertEqual(zoe.source_key, "https://www.hcii.cmu.edu/people/zoe-rose")
+        self.assertEqual(zoe.positions[0]["position"], "Professor & Director")
+        self.assertEqual(zoe.bio, {"htmlStripped": "First & second.\n\nMore here.\n\nResearch interests: Robots"})
+        self.assertEqual(zoe.tags, ["Social Computing", "Human-Centered AI"])
+        self.assertIsNone(bo.email)  # not a student's address from the page
+        self.assertEqual(result.warnings, ["No email shown for Bo Lee"])
+
+    def test_bad_page_is_skipped(self):
+        broken = ["https://www.hcii.cmu.edu/people/zoe-rose"]
+        with NO_NETWORK:
+            result = hcii_faculty.scrape(session=self.session(broken=broken))
+        self.assertEqual([p.name for p in result.professors], ["Bo Lee"])
+        self.assertIn("Skipped Zoë Rosé", result.warnings[0])
+
+    def test_changed_layout_is_an_error(self):
+        with NO_NETWORK, self.assertRaises(ValueError):
+            hcii_faculty.scrape(session=self.session(directory="<h1>Faculty</h1>"))
 
 
 class RegistryTests(unittest.TestCase):

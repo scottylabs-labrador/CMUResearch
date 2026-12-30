@@ -63,6 +63,10 @@ def print_report(report):
         print(f"  departments not in the catalog: {', '.join(sorted(report.unknown_departments))}")
     if report.unknown_colleges:
         print(f"  colleges not in the catalog: {', '.join(sorted(report.unknown_colleges))}")
+    if report.already_listed:
+        print(f"  {len(report.already_listed)} professors left as they are, already added by another source:")
+    for name, scraped, stored in report.already_listed:
+        print(f"    {name}: {scraped or 'no email'} here, {stored or 'no email'} in the database")
     for label, listings in (
         ("opportunities written without the contacts who aren't in professors", report.left_out_contacts),
         ("opportunities skipped, no contact in professors", report.skipped_opportunities),

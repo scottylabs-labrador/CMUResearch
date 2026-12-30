@@ -7,16 +7,17 @@ Decisions behind this scraper (December 2026). The matching itself is in core/db
 Contacts and owners
 - A listing's contacts become its owners, who can edit and delete it in the app. So we
   would rather leave someone out than pair a name with the wrong address.
-- Contacts are matched to `professors` by email, never by name: two people can share a name.
+- Contacts are matched to `professors` by email, never by their name.
 - x@andrew.cmu.edu and x@cs.cmu.edu count as the same person, because both use the Andrew ID.
-  x@cmu.edu is an alias its owner chose, so it only matches that exact address. A professor
-  listed here by alias and in Scholars by Andrew ID is therefore not matched.
+  On the other hand, x@andrew.cmu.edu and x@cmu.edu do not, since x@cmu.edu is an alias its owner chose. 
+  A professor listed here by alias and in Scholars by Andrew ID is therefore not matched.
 - Within this sheet, the same full name with two addresses is taken as one person, and their
   @andrew.cmu.edu address is used. See People.
 - A listing is written if at least one contact is in `professors`. The other contacts are left
   off, and a listing with no known contact is skipped. Many contacts here are postdocs and PhD
   students, and whether they can own listings is undecided.
-- Because of that, write `scholars` (or another professor source) before this one.
+- Because of that, write `scholars` (or another professor source) before this one. This source relies
+  on existing professors to exist.
 
 Rows
 - `source` is the sheet and `source_key` is the form timestamp plus the submitter's email, so

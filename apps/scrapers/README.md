@@ -33,10 +33,11 @@ python apps/scrapers/run.py hcii --write            # upsert into PostgreSQL
 | Source | Reads | Writes |
 | --- | --- | --- |
 | `scholars` | CMU Scholars API, live | `professors`, `professor_departments`, `professor_colleges` |
+| `hcii_faculty` | HCII faculty directory and each person's page, live | `professors`, `professor_departments`, `professor_colleges` |
 | `hcii` | HCII Google Form response sheet, live (CSV export) | `research_opportunities` and its links |
 | `scs` | `sources/data/scs_undergrad_opportunities.csv`, a manual export (the SCS page needs a CMU login); `--input` takes a newer one | `research_opportunities` and its links |
 
-Write `scholars` first: a listing is skipped when none of its contacts are in `professors`.
+Write `scholars` first, then `hcii_faculty`, then the listings: a listing is skipped when none of its contacts are in `professors`.
 
 ## How writes work
 
@@ -45,6 +46,7 @@ Write `scholars` first: a listing is skipped when none of its contacts are in `p
 - `created_at` comes from the source's own date (the form timestamp, the sheet's Date Added) when there is one.
 - Departments and colleges are matched by name to the catalog tables. "Physics" also finds "Physics Department", and "Drama" finds "School of Drama". Missing names are listed in the output, not created; the catalog comes from `002_seed_colleges_departments.sql`.
 - Contacts become the listing's owners (`opportunity_owners` → `professors`), and owners can edit and delete it in the app. A contact is matched to a professor with the same email, or the same Andrew ID at `@andrew.cmu.edu` and `@cs.cmu.edu`. An `@cmu.edu` address is an alias, so it only matches exactly. Contacts with no match are left out, and a listing whose contacts all have no match is skipped, because whether postdocs and PhD students can own listings is undecided. The output names both. Listings with no contact at all are kept. When the API has already made a `source = 'app'` row for someone `scholars` finds later, `scholars` takes over that row.
+- Each person keeps one profile. A professor another source already added is left as they are and listed in the output, matched by email (same rules as above) or by full name. The name rule only stops a second profile; it never makes anyone an owner.
 - Links are only added. Nothing is deleted.
 
 Writers never create or alter tables. Schema changes go in `apps/api/db/migrations/`.

@@ -1,5 +1,6 @@
 """Small text helpers shared by scrapers."""
 import re
+import unicodedata
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
@@ -65,6 +66,12 @@ def parse_local_datetime(text, formats):
         except ValueError:
             continue
     return None
+
+
+def name_key(name):
+    """A name without case, accents or extra spaces, so "Carolyn Rosé" equals "Carolyn Rose"."""
+    plain = unicodedata.normalize("NFKD", clean(name)).encode("ascii", "ignore").decode()
+    return " ".join(plain.lower().split())
 
 
 def same_person_emails(email):

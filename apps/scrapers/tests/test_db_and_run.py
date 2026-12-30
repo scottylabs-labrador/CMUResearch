@@ -18,12 +18,13 @@ from sources import SOURCES  # noqa: E402
 class FakeCursor:
     """Answers the writer's queries from small in-memory tables."""
 
-    def __init__(self, departments=(), colleges=(), professor_emails=None, existing=()):
+    def __init__(self, departments=(), colleges=(), professor_emails=None, existing=(), stored=()):
         self.calls = []
         self.departments = {name.lower(): f"dept-{i}" for i, name in enumerate(departments)}
         self.colleges = {name.lower(): f"col-{i}" for i, name in enumerate(colleges)}
         self.professor_emails = dict(professor_emails or {})
         self.existing = set(existing)  # (source, source_key) already in the database
+        self.stored = list(stored)  # (source, source_key, name, email) of professors already there
         self._next = None
 
     def __enter__(self):
@@ -41,6 +42,8 @@ class FakeCursor:
             self.existing.add(key)
             if text.startswith("INSERT INTO professors") and params["email"]:
                 self.professor_emails[params["email"].lower()] = params["id"]
+        elif text.startswith("SELECT source, source_key, name, email FROM professors"):
+            self._next = self.stored
         elif text.startswith("SELECT id FROM departments"):
             found = self.departments.get(params[0])
             self._next = [(found,)] if found else []
@@ -147,6 +150,33 @@ class WriterTests(unittest.TestCase):
         db.write(FakeConnection(cursor), sample())
         (_, params), = cursor.sql("UPDATE professors SET source")
         self.assertEqual(params, {"id": "contact-row", "source": "scholars", "source_key": "1"})
+
+    def test_a_person_another_source_added_is_left_alone(self):
+        stored = [
+            ("scholars", "1", "Ann Prof", "ann@andrew.cmu.edu"),
+            ("scholars", "2", "Zoë  Rosé", "zr1@andrew.cmu.edu"),
+            ("hcii", "3", "Bo Lee", "bo@cmu.edu"),
+        ]
+        rows = [("1", "Annie Prof", "ann@cs.cmu.edu"), ("2", "Zoe Rose", "zoe@cmu.edu"),
+                ("3", "Bo Lee", "bo@cmu.edu"), ("4", "Cy New", None)]
+        cursor = FakeCursor(existing=[("hcii", "3")], stored=stored)
+        report = db.write(FakeConnection(cursor), ScrapeResult(professors=[
+            Professor(name=name, source="hcii", source_key=key, email=email) for key, name, email in rows
+        ]))
+        self.assertEqual(report.already_listed, [
+            ("Annie Prof", "ann@cs.cmu.edu", "ann@andrew.cmu.edu"),
+            ("Zoe Rose", "zoe@cmu.edu", "zr1@andrew.cmu.edu"),
+        ])
+        self.assertEqual(report.updated["professors"], 1)   # its own row is refreshed
+        self.assertEqual(report.inserted["professors"], 1)
+
+    def test_same_name_twice_in_one_source_is_two_people(self):
+        cursor = FakeCursor(stored=[("s", "1", "Bo Lee", "bo1@andrew.cmu.edu")])
+        report = db.write(FakeConnection(cursor), ScrapeResult(professors=[
+            Professor(name="Bo Lee", source="s", source_key="2", email="bo2@andrew.cmu.edu"),
+        ]))
+        self.assertEqual(report.inserted["professors"], 1)
+        self.assertEqual(report.already_listed, [])
 
     def test_short_department_names_match_the_catalog(self):
         cursor = FakeCursor(departments=["Physics Department", "School of Drama"])
