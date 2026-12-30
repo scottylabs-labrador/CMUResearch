@@ -4,7 +4,7 @@ import Tag from "../Tag";
 import Button from "../ui/Button";
 import { MetaRow } from "../ui/Meta";
 import { cx } from "../ui/cx";
-import { ArrowForwardIcon, BookmarkBorderIcon, BookmarkIcon } from "../ui/icons";
+import { BookmarkBorderIcon, BookmarkIcon } from "../ui/icons";
 import { linkUnderline } from "../ui/linkClass";
 
 interface InfoPageHeaderProps {
@@ -16,7 +16,6 @@ interface InfoPageHeaderProps {
   tags: string[];
   isBookmarked: boolean;
   onBookmarkToggle: () => void;
-  onApplyClick: () => void;
 }
 
 const profilePath = (andrewId: string) => `/professor/${encodeURIComponent(andrewId.split("@")[0] ?? andrewId)}`;
@@ -29,7 +28,6 @@ const InfoPageHeader: React.FC<InfoPageHeaderProps> = ({
   tags,
   isBookmarked,
   onBookmarkToggle,
-  onApplyClick,
 }) => {
   const hasSubtitle = contacts.length > 0 || department.length > 0 || college.length > 0;
 
@@ -68,11 +66,6 @@ const InfoPageHeader: React.FC<InfoPageHeaderProps> = ({
       ) : null}
 
       <div className="flex items-center gap-2">
-        {/* Hidden until applying does something: the popup it opens says the resume was uploaded but sends nothing.
-        <Button variant="primary" onClick={onApplyClick} iconRight={<ArrowForwardIcon size={10} />}>
-          Apply now
-        </Button>
-        */}
         <Button
           onClick={onBookmarkToggle}
           aria-pressed={isBookmarked}
