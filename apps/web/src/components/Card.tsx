@@ -8,16 +8,13 @@ import { useBookmark } from "../lib/useBookmark";
 import Tag from "./Tag";
 import Surface from "./ui/Surface";
 import IconButton from "./ui/IconButton";
-import Button from "./ui/Button";
 import Badge from "./ui/Badge";
 import { Meta, MetaRow } from "./ui/Meta";
 import { cx } from "./ui/cx";
-import { AccountBalanceIcon, ArrowForwardIcon, CalendarIcon, MenuBookIcon, PaidIcon, PersonIcon } from "./ui/icons";
+import { AccountBalanceIcon, CalendarIcon, MenuBookIcon, PaidIcon, PersonIcon } from "./ui/icons";
 
 interface CardProps {
   research: ResearchType;
-  showApplyButton?: boolean;
-  onApply?: (researchId: string) => void;
   /** Off for the listing's own professor, who manages it rather than saves it. */
   showBookmark?: boolean;
   /** Controls placed where the bookmark sits, above the card's link. */
@@ -26,7 +23,7 @@ interface CardProps {
 
 const iconClass = "text-ink-muted";
 
-const Card = ({ research, showApplyButton, onApply, showBookmark = true, actions }: CardProps) => {
+const Card = ({ research, showBookmark = true, actions }: CardProps) => {
   const bookmark = useBookmark(research._id, showBookmark);
 
   const professorName = Object.keys(research.contact ?? {}).join(", ");
@@ -113,23 +110,11 @@ const Card = ({ research, showApplyButton, onApply, showBookmark = true, actions
         <p className="mb-3 line-clamp-3 max-w-measure text-body text-ink-secondary">{research.description}</p>
       ) : null}
 
-      {allKeywords.length > 0 || showApplyButton ? (
-        <div className="flex items-end justify-between gap-3">
-          <div className="flex min-w-0 flex-wrap gap-1.5">
-            {allKeywords.slice(0, 3).map((keyword, i) => (
-              <Tag key={`${keyword}-${i}`} keyword={keyword} />
-            ))}
-          </div>
-          {showApplyButton ? (
-            <Button
-              size="sm"
-              className="relative z-10 shrink-0"
-              iconRight={<ArrowForwardIcon size={10} />}
-              onClick={() => onApply?.(research._id)}
-            >
-              Apply
-            </Button>
-          ) : null}
+      {allKeywords.length > 0 ? (
+        <div className="flex flex-wrap gap-1.5">
+          {allKeywords.slice(0, 3).map((keyword, i) => (
+            <Tag key={`${keyword}-${i}`} keyword={keyword} />
+          ))}
         </div>
       ) : null}
     </Surface>

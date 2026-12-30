@@ -4,7 +4,6 @@ import ErrorOutlineOutlinedIcon from "@mui/icons-material/ErrorOutlineOutlined";
 import { ResearchType } from "../DataTypes";
 import { fetchOpportunities, relatedTo } from "../lib/opportunities";
 import { useBookmark } from "../lib/useBookmark";
-import ResumeUploadPopup from "../components/infopage/ResumeUploadPopup";
 import InfoPageHeader from "../components/infopage/InfoPageHeader";
 import { InfoContact, InfoDetails } from "../components/infopage/InfoSidebar";
 import RelatedOpportunitiesSection from "../components/infopage/RelatedOpportunitiesSection";
@@ -23,7 +22,6 @@ const InfoPage = () => {
   const [related, setRelated] = useState<ResearchType[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [showResumePopup, setShowResumePopup] = useState(false);
   const bookmark = useBookmark(id);
 
   useEffect(() => {
@@ -49,12 +47,6 @@ const InfoPage = () => {
       cancelled = true;
     };
   }, [id]);
-
-  // Nothing is uploaded yet: the backend has no endpoint for applications.
-  const handleResumeSubmit = (file: File | null) => {
-    if (file) alert(`Resume ${file.name} uploaded successfully!`);
-    setShowResumePopup(false);
-  };
 
   const backButton = (
     <Button variant="ghost" size="sm" className="-ml-[11px]" icon={<ArrowBackIcon size={10} />} onClick={() => navigate(-1)}>
@@ -102,7 +94,6 @@ const InfoPage = () => {
         tags={info.keywords ?? []}
         isBookmarked={bookmark.saved}
         onBookmarkToggle={bookmark.toggle}
-        onApplyClick={() => setShowResumePopup(true)}
       />
 
       {/* Phones read facts, then the description, then the contact; wide screens put facts and contact beside the text. */}
@@ -164,8 +155,6 @@ const InfoPage = () => {
       </div>
 
       {related.length > 0 ? <RelatedOpportunitiesSection opportunities={related} /> : null}
-
-      <ResumeUploadPopup isOpen={showResumePopup} onClose={() => setShowResumePopup(false)} onSubmit={handleResumeSubmit} />
     </main>
   );
 };

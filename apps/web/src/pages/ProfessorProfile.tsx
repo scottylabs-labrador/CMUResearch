@@ -159,7 +159,7 @@ const ProfessorProfile = () => {
         ) : (
           <div className="flex flex-col gap-3">
             {listings.map((research) => (
-              <Card key={research._id} research={research} showApplyButton={!isOwnProfile} showBookmark={!isOwnProfile} />
+              <Card key={research._id} research={research} showBookmark={!isOwnProfile} />
             ))}
           </div>
         )}
